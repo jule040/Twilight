@@ -1,0 +1,15 @@
+# Eigene Daten – bleiben auf dem eigenen Computer
+projekt.json
+projekt.json.tmp
+einstellungen.json
+sicherungen/
+projekte/
+
+# Mitgeliefertes Node.js (zu groß für GitHub – liegt in den fertigen Downloads unter „Releases“)
+runtime/
+
+# Fertige Pakete und Systemdateien
+*.zip
+.DS_Store
+Thumbs.db
+node_modules/

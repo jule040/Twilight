@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Twilight">
+  <meta name="theme-color" content="#111113">
+  <title>Twilight</title>
+  <link rel="apple-touch-icon" href="remote-icon.png">
+  <link rel="icon" href="remote-icon.png">
+  <style>
+    :root {
+      --bg: #0b0a09; --panel: #151312; --well: #24211f; --line: rgba(255, 240, 225, 0.07); --line2: rgba(255, 240, 225, 0.14);
+      --track: #1d1a18; --fill: #7a6858; --fill-hi: #95806c;
+      --text: #ece6df; --text2: #a0978e; --text3: #655d56;
+      --accent: #e3a873; --on-accent: #1a140f; --green: #8fbf7a; --red: #e0796b; --orange: #e3a873;
+      --accent-soft: color-mix(in srgb, var(--accent) 15%, transparent); --accent-line: color-mix(in srgb, var(--accent) 45%, transparent);
+      --r: 6px; --r2: 8px;
+      --safe-t: env(safe-area-inset-top); --safe-b: env(safe-area-inset-bottom);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; }
+    body { padding: calc(var(--safe-t) + 0px) 0 calc(var(--safe-b) + 24px); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
+    .hidden { display: none !important; }
+    button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+
+    /* Kopf */
+    .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: rgba(17, 17, 19, 0.92); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+    .logo { width: 22px; height: 22px; border-radius: 6px; flex-shrink: 0; background: linear-gradient(160deg, #1b1446 0%, #5a1f63 55%, #e2533a 100%); }
+    .titles { flex: 1; min-width: 0; }
+    .titles b { display: block; font-size: 16px; }
+    .titles small { display: block; color: var(--text2); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--text3); flex-shrink: 0; }
+    .dot.ok { background: var(--green); box-shadow: 0 0 8px rgba(50, 215, 75, 0.6); }
+    .dot.err { background: var(--red); }
+    .bo { height: 38px; padding: 0 14px; border-radius: 10px; background: var(--well); font-weight: 700; font-size: 12px; letter-spacing: .06em; }
+    .bo.on { background: var(--red); color: #fff; }
+
+    main { padding: 0 16px; }
+    h2 { margin: 22px 2px 10px; font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); }
+
+    /* Jetzt läuft */
+    .now { margin-top: 14px; padding: 14px; border-radius: 14px; background: var(--panel); }
+    .now-name { font-size: 18px; font-weight: 700; }
+    .now-sub { color: var(--text2); font-size: 13px; margin-top: 2px; min-height: 16px; }
+    .pool-ctl { display: flex; gap: 8px; margin-top: 12px; }
+    .pool-ctl button { flex: 1; height: 48px; border-radius: 12px; background: var(--well); font-size: 18px; }
+    .pool-ctl button:active { background: #3a3a40; }
+
+    /* Helligkeit */
+    .row { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+    .label { width: 92px; color: var(--text2); font-size: 13px; }
+    .slider { position: relative; flex: 1; height: 48px; border-radius: 12px; background: var(--well); overflow: hidden; touch-action: none; }
+    .slider .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2f6bff, #5aa6ff); }
+    .slider span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+    .slider.fx .fill { background: linear-gradient(90deg, #5b3fd6, #9a7bff); }
+
+    /* Effekt anpassen */
+    .now-head { display: flex; align-items: center; gap: 12px; }
+    .now-head > div { flex: 1; min-width: 0; }
+    .adj-btn { flex-shrink: 0; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px 0 11px; border-radius: 18px; background: var(--well); color: var(--text2); font-size: 13px; font-weight: 600; }
+    .adj-btn svg { display: block; }
+    .adj-btn.open { background: rgba(47, 140, 255, 0.18); color: #6fb0ff; }
+    .adj { margin-top: 14px; padding-top: 2px; border-top: 1px solid var(--line); }
+    .adj .p { margin-top: 10px; }
+    .adj .p > small { display: block; color: var(--text2); font-size: 12px; margin: 0 2px 6px; }
+    .adj .slider { height: 42px; }
+    .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+    .seg button { flex: 1 1 auto; min-width: 64px; height: 40px; padding: 0 10px; border-radius: 10px; background: var(--well); font-size: 13px; }
+    .seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+    .cols { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .sw { position: relative; width: 48px; height: 40px; border-radius: 10px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+    .sw input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
+    .cols .pm { width: 40px; height: 40px; border-radius: 10px; background: var(--well); font-size: 20px; }
+
+    /* Tempo */
+    .tempo { display: flex; gap: 8px; margin-top: 12px; }
+    .tempo .bpm { flex: 1.2; height: 56px; border-radius: 12px; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .tempo .bpm b { font-size: 22px; font-variant-numeric: tabular-nums; }
+    .tempo .bpm small { color: var(--text3); font-size: 11px; letter-spacing: .08em; }
+    .tempo button { flex: 1; height: 56px; border-radius: 12px; background: var(--well); font-weight: 700; letter-spacing: .06em; }
+    .tempo button.hit { background: #4a4a50; }
+    #start { color: var(--orange); }
+
+    /* Kacheln */
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 560px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    @media (min-width: 820px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .tile { position: relative; border-radius: 14px; overflow: hidden; background: #000; aspect-ratio: 16 / 10; box-shadow: inset 0 0 0 1px var(--line); }
+    .tile canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+    .tile .name { position: absolute; left: 0; right: 0; bottom: 0; padding: 18px 10px 8px; font-size: 14px; font-weight: 600; text-align: left; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, 0.8)); text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tile.active { box-shadow: 0 0 0 3px var(--accent), 0 0 18px rgba(47, 140, 255, 0.5); }
+    .tile.active::after { content: ""; position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .tile:active { transform: scale(0.97); }
+    .tile.flash .badge { position: absolute; top: 8px; left: 8px; padding: 2px 6px; border-radius: 4px; font-size: 10px; font-weight: 800; letter-spacing: .06em; color: #000; background: rgba(255, 255, 255, 0.9); }
+    .tile.flash.held { box-shadow: 0 0 0 3px #fff, 0 0 22px rgba(255, 255, 255, 0.7); }
+    .looks-head { display: flex; align-items: center; justify-content: space-between; }
+    .sort-sel { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: var(--text3); font-size: 13px; }
+    .sort-sel select { height: 30px; padding: 0 26px 0 10px; border: 0; border-radius: 8px; background: var(--well); color: var(--text); font: 600 13px -apple-system, sans-serif; -webkit-appearance: none; appearance: none;
+      background-image: linear-gradient(45deg, transparent 50%, var(--text2) 50%), linear-gradient(135deg, var(--text2) 50%, transparent 50%);
+      background-position: calc(100% - 14px) 13px, calc(100% - 9px) 13px; background-size: 5px 5px; background-repeat: no-repeat; }
+    .filter { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 12px; }
+    .filter button { height: 28px; padding: 0 12px; border-radius: 14px; background: transparent; border: 1px solid rgba(255, 255, 255, 0.16); color: var(--text2); font-size: 13px; }
+    .filter button.on { background: rgba(47, 140, 255, 0.18); border-color: rgba(47, 140, 255, 0.7); color: #9cc8ff; }
+    .folder { grid-column: 1 / -1; margin: 8px 2px -4px; font-size: 12px; color: var(--text3); }
+    .folder:first-child { margin-top: 0; }
+    .empty { color: var(--text3); font-size: 13px; padding: 4px 2px; }
+
+    /* PIN */
+    .login { min-height: 80vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+    .login .logo { width: 56px; height: 56px; border-radius: 14px; }
+    .login h1 { margin: 0; font-size: 24px; }
+    .login p { margin: 0; color: var(--text2); font-size: 14px; max-width: 300px; line-height: 1.45; }
+    .login input { width: 200px; height: 56px; border-radius: 14px; border: 0; background: var(--well); color: var(--text); text-align: center; font: 700 26px -apple-system, sans-serif; letter-spacing: .3em; outline: none; }
+    .login button { width: 200px; height: 50px; border-radius: 14px; background: var(--accent); color: #fff; font-weight: 700; }
+    .login .err { color: #ff7b72; min-height: 18px; font-size: 13px; }
+    .foot { margin: 30px 16px 0; text-align: center; }
+    .foot button { background: none; color: var(--text3); font-size: 13px; }
+
+    /* ===== Stil „leise, aber nicht stumm“: dunkel, warm, leicht eckig ===== */
+    .top { background: rgba(11, 10, 9, 0.92); }
+    .logo { border-radius: 5px; }
+    .dot.ok { box-shadow: none; }
+    .bo { border-radius: var(--r); background: transparent; color: var(--red); font-weight: 600; letter-spacing: .02em; box-shadow: inset 0 0 0 1px rgba(224, 121, 107, 0.45); }
+    .bo.on { background: var(--red); color: #1c0d0a; box-shadow: none; }
+    h2 { font-size: 13px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text3); }
+    .now { border-radius: var(--r2); }
+    .now-name { font-weight: 600; }
+    .pool-ctl button, .tempo button, .tempo .bpm, .seg button, .sw, .cols .pm { border-radius: var(--r); }
+    .slider { border-radius: var(--r); background: var(--track); }
+    .slider .fill, .slider.fx .fill { background: var(--fill); }
+    .slider span { font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); }
+    .adj-btn { border-radius: var(--r); }
+    .adj-btn.open { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent-line); }
+    .seg button.on { background: var(--accent); color: var(--on-accent); }
+    .tempo button { font-weight: 600; letter-spacing: .04em; }
+    .tempo button.hit { background: var(--accent); color: var(--on-accent); }
+    #start { color: var(--accent); }
+    .tile { border-radius: var(--r); background: #000; }
+    .tile.active { box-shadow: 0 0 0 2px var(--accent); }
+    .tile.active::after { width: 8px; height: 8px; border-radius: 2px; background: var(--accent); box-shadow: none; }
+    .tile.flash .badge { border-radius: 3px; }
+    .sort-sel select { border-radius: var(--r); font-weight: 500; }
+    .filter button { border-radius: var(--r); border-color: var(--line2); }
+    .filter button.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+    .login .logo { border-radius: 12px; }
+    .login input { border-radius: var(--r2); }
+    .login button { border-radius: var(--r2); background: var(--accent); color: var(--on-accent); font-weight: 600; }
+    .login .err { color: var(--red); }
+    /* weichere Bewegungen */
+    .bo, .seg button, .tempo button, .adj-btn, .filter button, .pool-ctl button, .cols .pm { transition: background-color .16s ease, color .16s ease, box-shadow .16s ease, border-color .16s ease; }
+    .tile { transition: box-shadow .18s ease, transform .12s ease; }
+  </style>
+</head>
+<body>
+  <!-- PIN eingeben -->
+  <div class="login hidden" id="login">
+    <div class="logo"></div>
+    <h1>Twilight</h1>
+    <p id="loginText">Gib den PIN ein, der am Computer im Menü Ausgabe → Handy-Fernbedienung steht.</p>
+    <input id="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="off" placeholder="PIN">
+    <div class="err" id="loginErr"></div>
+    <button id="loginBtn">Verbinden</button>
+  </div>
+
+  <!-- Fernbedienung -->
+  <div id="app" class="hidden">
+    <div class="top">
+      <div class="logo"></div>
+      <div class="titles"><b>Twilight</b><small id="project">–</small></div>
+      <i class="dot" id="dot" title="Verbindung"></i>
+      <button class="bo" id="blackout">Blackout</button>
+    </div>
+    <main>
+      <div class="now">
+        <div class="now-head">
+          <div>
+            <div class="now-name" id="nowName">–</div>
+            <div class="now-sub" id="nowSub"></div>
+          </div>
+          <button class="adj-btn hidden" id="adjBtn" aria-label="Effekt anpassen"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 4h7M13 4h1M2 8h2M8 8h6M2 12h8M14 12h0"/><circle cx="11" cy="4" r="1.8"/><circle cx="6" cy="8" r="1.8"/><circle cx="12" cy="12" r="1.8"/></svg>Anpassen</button>
+        </div>
+        <div class="pool-ctl hidden" id="poolCtl">
+          <button id="prev" aria-label="Zurück">◀</button>
+          <button id="stop" aria-label="Stopp">■</button>
+          <button id="next" aria-label="Weiter">▶</button>
+        </div>
+        <div class="adj hidden" id="adj"></div>
+      </div>
+      <div class="row"><span class="label">Helligkeit</span><div class="slider" id="master"><div class="fill"></div><span>100 %</span></div></div>
+      <div class="row hidden" id="xfadeRow"><span class="label">Überblenden</span><div class="slider fx" id="xfade"><div class="fill"></div><span>aus</span></div></div>
+      <div class="tempo">
+        <div class="bpm"><b id="bpm">120</b><small>BPM</small></div>
+        <button id="tap">TAP</button>
+        <button id="start">START</button>
+      </div>
+
+      <div class="hidden"><div class="grid" id="pools"></div></div>
+      <div class="looks-head"><h2>Looks</h2><label class="sort-sel hidden" id="lookSortBox">Sortieren<select id="lookSort"><option value="new">Neueste</option><option value="name">Name</option><option value="tags">Tags</option></select></label></div>
+      <div class="filter hidden" id="lookFilter"></div>
+      <div class="grid" id="presets"></div>
+      <div id="flashSec" class="hidden">
+        <h2>Flash · gedrückt halten</h2>
+        <div class="grid" id="flashes"></div>
+      </div>
+    </main>
+    <div class="foot"><button id="logout">PIN vergessen / abmelden</button></div>
+  </div>
+
+  <script src="engine.js"></script>
+  <script src="remote.js"></script>
+</body>
+</html>

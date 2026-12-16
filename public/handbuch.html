@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twilight – Handbuch</title>
+<link rel="icon" href="remote-icon.png">
+<style>
+  :root {
+    --base: #0b0a09; --panel: #151312; --group: #1a1816; --well: #0f0d0c; --line: rgba(255, 240, 225, 0.07);
+    --text: #ece6df; --text2: #a0978e; --text3: #655d56; --accent: #e3a873; --accent2: #ecc29b;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--panel); color: var(--text); font: 14px/1.6 "Helvetica Neue", Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; display: flex; }
+  nav { width: 240px; flex-shrink: 0; height: 100%; overflow-y: auto; background: #100e0d; border-right: 1px solid var(--line); padding: 18px 10px 30px; }
+  nav .brand { display: flex; align-items: center; gap: 8px; padding: 0 10px 16px; font-weight: 600; font-size: 15px; }
+  nav .logo { width: 18px; height: 18px; border-radius: 4px; background: linear-gradient(160deg, #1b1446, #5a1f63 55%, #e2533a); }
+  nav .brand small { color: var(--text3); font-weight: 500; font-size: 12px; }
+  nav input { width: 100%; height: 28px; margin: 0 0 12px; padding: 0 10px; border: 0; border-radius: 4px; background: var(--well); color: var(--text); font: inherit; font-size: 13px; outline: none; }
+  nav a { display: block; padding: 5px 10px; border-radius: 4px; color: var(--text2); text-decoration: none; font-size: 13px; }
+  nav a:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+  nav a.on { color: #fff; background: var(--accent); }
+  nav a.hidden { display: none; }
+  main { flex: 1; height: 100%; overflow-y: auto; scroll-behavior: smooth; }
+  .page { max-width: 760px; padding: 36px 44px 120px; }
+  h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+  .lead { color: var(--text2); font-size: 15px; margin: 0 0 10px; }
+  section { padding-top: 26px; }
+  h2 { font-size: 20px; margin: 18px 0 10px; padding-top: 18px; border-top: 1px solid var(--line); }
+  h3 { font-size: 14px; margin: 22px 0 6px; color: #fff; }
+  p { margin: 0 0 10px; }
+  ul, ol { margin: 0 0 12px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  b { color: #fff; font-weight: 600; }
+  main a { color: var(--accent2); text-decoration: none; }
+  main a:hover { text-decoration: underline; }
+  code, kbd { font: 12px ui-monospace, Menlo, monospace; background: var(--well); padding: 1px 5px; border-radius: 3px; color: var(--text); }
+  kbd { border: 1px solid rgba(255, 255, 255, 0.12); }
+  img { display: block; max-width: 100%; height: auto; margin: 12px 0 16px; border-radius: 4px; box-shadow: 0 0 0 1px var(--line), 0 8px 24px rgba(0, 0, 0, 0.4); }
+  img.side { max-width: 320px; }
+  figure { margin: 0; }
+  figcaption { color: var(--text3); font-size: 12px; margin: -8px 0 16px; }
+  dl { display: grid; grid-template-columns: 130px 1fr; gap: 6px 16px; margin: 8px 0 14px; }
+  dt { color: var(--text2); text-align: right; }
+  dd { margin: 0; }
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--text2); font-weight: 600; }
+  .box { background: var(--group); border-radius: 4px; padding: 10px 14px; margin: 10px 0 14px; color: var(--text2); }
+  .box b { color: var(--text); }
+  @media (max-width: 760px) { nav { display: none; } .page { padding: 24px 18px 80px; } dl { grid-template-columns: 1fr; } dt { text-align: left; } }
+</style>
+</head>
+<body>
+<nav id="toc">
+  <div class="brand"><span class="logo"></span>Twilight <small id="ver"></small></div>
+  <input id="search" type="search" placeholder="Suchen …" autocomplete="off">
+</nav>
+<main id="main"><div class="page">
+
+<h1>Handbuch</h1>
+<p class="lead">Twilight steuert Pixel-LED-Streifen (z. B. WS2811) über Art-Net – am Computer, mit dem Handy als Fernbedienung.</p>
+
+<section id="start">
+<h2>Erste Schritte</h2>
+<h3>Starten und beenden</h3>
+<ul>
+  <li><b>Mac:</b> <code>start.command</code> doppelklicken. Beim allerersten Mal: Rechtsklick → Öffnen. Der Browser öffnet sich mit <code>http://localhost:3000</code>.</li>
+  <li><b>Windows:</b> <code>start.bat</code> doppelklicken. Bei „Der Computer wurde durch Windows geschützt“: Weitere Informationen → Trotzdem ausführen. Firewall-Frage nach Node.js: Zulassen.</li>
+  <li><b>Beenden:</b> einfach das Twilight-Fenster im Browser schließen – Twilight beendet sich nach ein paar Sekunden selbst und schaltet die LEDs aus. Neu laden beendet nichts, und solange ein zweites Twilight-Fenster offen ist, läuft es weiter. Alternativ Menü <b>Projekt → Twilight beenden</b>.</li>
+  <li>Nochmal auf „start“ doppelklicken, während Twilight läuft, öffnet einfach wieder das Fenster.</li>
+  <li>Mac-Tipp: Damit sich auch das Terminal-Fenster von selbst schließt, einmal in <b>Terminal → Einstellungen → Profile → Shell</b> bei „Nach Beenden der Shell“ <b>„Fenster schließen“</b> wählen. Unter Windows schließt es sich von selbst.</li>
+  <li>Node.js ist im Ordner <code>runtime</code> schon dabei – nichts zu installieren.</li>
+</ul>
+<h3>In fünf Schritten zum ersten Licht</h3>
+<ol>
+  <li>Decoder (z. B. Gledopto) mit Strom und Netzwerk verbinden, Computer ins selbe Netz bringen.</li>
+  <li>Menü <b>Streifen → Streifen einrichten</b>: Pixelzahl und Länge eintragen, Universum wie im Decoder.</li>
+  <li>Menü <b>Ausgabe → Art-Net &amp; Decoder</b>: Ziel-IP des Decoders eintragen (oder <b>Suchen</b>).</li>
+  <li>Fenster mit dem <b>×</b> oben links schließen, unten einen Clip anklicken.</li>
+  <li>Leuchtet nichts? Siehe <a href="#probleme">Probleme lösen</a>.</li>
+</ol>
+</section>
+
+<section id="oberflaeche">
+<h2>Die Oberfläche</h2>
+<figure><img src="handbuch/uebersicht.png" alt="Twilight-Fenster"><figcaption>Live-Modus: Vorschau in der Mitte, rechts der Effekt, unten die Clips.</figcaption></figure>
+<h3>Menüleiste (ganz oben)</h3>
+<figure><img src="handbuch/menue.png" alt="Menüleiste mit geöffnetem Menü Ausgabe" style="max-width:480px"></figure>
+<table>
+  <tr><th>Menü</th><th>Inhalt</th></tr>
+  <tr><td><b>Projekt</b></td><td>Neu, Öffnen, Speichern, Speichern unter, Sicherungen</td></tr>
+  <tr><td><b>Import/Export</b></td><td>Projekt als Datei, Presets weitergeben oder hinzufügen</td></tr>
+  <tr><td><b>Streifen</b></td><td>Streifen einrichten, darunter alle Streifen – ein Klick springt direkt zu dessen Einstellungen. Neu, Duplizieren, Umdrehen und Löschen sind im Einstellungen-Fenster in der Streifen-Liste</td></tr>
+  <tr><td><b>Ausgabe</b></td><td>Art-Net &amp; Decoder, Helligkeit begrenzen, Handy-Fernbedienung, Blackout</td></tr>
+  <tr><td><b>Steuerung</b></td><td>MIDI-Gerät, MIDI lernen, Tasten lernen</td></tr>
+  <tr><td><b>Fenster</b></td><td>Fenster und Bereiche ein- und ausblenden, Darstellung</td></tr>
+  <tr><td><b>Hilfe</b></td><td>Dieses Handbuch, Tastenkürzel, Über Twilight</td></tr>
+</table>
+<p>Ein Klick öffnet ein Menü; ist eins offen, wechselt man durch Drüberfahren. <kbd>Esc</kbd> oder ein Klick daneben schließt es.</p>
+<h3>Hauptleiste</h3>
+<dl>
+  <dt>Projektname</dt><dd>Name des Projekts. Der Punkt ● heißt: es gibt ungespeicherte Änderungen. Klick öffnet das Menü Projekt.</dd>
+  <dt>TAP · START · BPM</dt><dd>Tempo – siehe <a href="#tempo">Tempo</a>. Die vier Striche zeigen die Schläge im Takt.</dd>
+  <dt>Art-Net-Anzeige</dt><dd>Wohin gesendet wird, wie viele Universen, wie viele Bilder pro Sekunde. Klick öffnet die Ausgabe-Einstellungen.</dd>
+  <dt>≈ W</dt><dd>Ungefähre Leistung, die die Streifen gerade ziehen.</dd>
+  <dt>MASTER</dt><dd>Gesamthelligkeit. Steht daneben „max 60 %“, ist der <a href="#limiter">Helligkeits-Limiter</a> an.</dd>
+  <dt>BLACKOUT</dt><dd>Alle LEDs sofort aus. Nochmal klicken = wieder an.</dd>
+</dl>
+<h3>Live und Einrichten</h3>
+<p>Twilight startet im <b>Live-Modus</b>. Die Fläche ist dann nur Vorschau – Streifen lassen sich nicht versehentlich verschieben.
+Alle Einstellungen öffnen sich in einem eigenen großen <b>Einstellungen-Fenster</b> über Twilight. Oben wechselst du zwischen
+Streifen, Ausgabe, Fernbedienung, Steuerung und Darstellung. Bei <b>Streifen</b> ist links die Fläche, auf der du Streifen verschiebst und knickst –
+nur dort lassen sich Streifen bewegen. Tempo, Master und Blackout oben bleiben bedienbar. Das <b>×</b> oben links oder <kbd>Esc</kbd> schließt das Fenster.</p>
+<h3>Vorschau bedienen</h3>
+<ul>
+  <li>Leere Fläche ziehen = Ansicht verschieben · Pinch oder <kbd>⌘</kbd> + Scrollen = Zoom · <kbd>F</kbd> = alles einpassen.</li>
+  <li><b>Effekt-Vorschau</b> (Schalter oben) zeigt die Farben auf der Fläche. Aus = nur die Streifen.</li>
+  <li><b>Ansicht ▾</b>: Raster, Beschriftungen, Hintergrund und Größe der Fläche.</li>
+</ul>
+</section>
+
+<section id="projekte">
+<h2>Projekte &amp; Sicherungen</h2>
+<p>Ein Projekt enthält alles: Streifen, Effekte, Presets, MIDI-Belegung, Ausgabe-Einstellungen und die Fensteranordnung.</p>
+<ul>
+  <li><b>Neu</b>, <b>Öffnen …</b> <kbd>⌘O</kbd>, <b>Speichern</b> <kbd>⌘S</kbd>, <b>Speichern unter …</b> <kbd>⇧⌘S</kbd> – im Menü Projekt.</li>
+  <li>Projekte liegen im Ordner <code>projekte</code> im Twilight-Ordner.</li>
+  <li><b>Import/Export → Projekt als Datei exportieren</b>: eine Kopie zum Weitergeben oder für den USB-Stick. <b>Projekt aus Datei öffnen</b> lädt so eine Datei – genauso <b>Andere Datei …</b> im Öffnen-Dialog oder die Datei einfach ins Twilight-Fenster ziehen. Auch Projekte aus älteren Twilight-Versionen lassen sich so öffnen.</li>
+</ul>
+<h3>Sicherungen</h3>
+<p>Twilight sichert automatisch beim Start, beim Beenden und alle 10 Minuten (die letzten 40, Ordner <code>sicherungen</code>).
+Auch ohne „Speichern“ geht bei einem Absturz nichts verloren. Ältere Stände holst du über <b>Projekt → Sicherungen …</b> zurück;
+der jetzige Stand wird vorher gesichert und lässt sich mit <kbd>⌘Z</kbd> zurückholen.</p>
+</section>
+
+<section id="streifen">
+<h2>Streifen einrichten</h2>
+<figure><img class="side" src="handbuch/streifen.png" alt="Einstellungen Streifen"></figure>
+<p>Menü <b>Streifen → Streifen einrichten</b> öffnet das Einstellungen-Fenster bei „Streifen“. Rechts oben die Liste aller Streifen; der gewählte ist hervorgehoben. Darunter seine Einstellungen.</p>
+<h3>Liste</h3>
+<dl>
+  <dt>+ Neuer Streifen</dt><dd>Legt einen Streifen an (50 Pixel, nächstes freies Universum).</dd>
+  <dt>Duplizieren</dt><dd>Kopie des gewählten Streifens in einem eigenen Universum.</dd>
+  <dt>Umdrehen</dt><dd>Tauscht Anfang und Ende – wenn die Daten am anderen Ende reingehen.</dd>
+  <dt>Löschen</dt><dd>Entfernt den Streifen (fragt vorher, <kbd>⌘Z</kbd> holt ihn zurück).</dd>
+  <dt>Adressen automatisch</dt><dd><b>Einzeln:</b> jeder Streifen beginnt in einem eigenen Universum (Streifen 1 = U0, Streifen 2 = U1 …).
+    <b>Fortlaufend:</b> alle Streifen lückenlos hintereinander – spart Universen.</dd>
+</dl>
+<h3>Allgemein</h3>
+<dl>
+  <dt>Name</dt><dd>Frei wählbar, erscheint auf der Fläche und im Effekt-Fenster („Wirkt auf“).</dd>
+  <dt>Pixel</dt><dd>Anzahl der Pixel im ganzen Streifen. Bei 12-V-WS2811 steuert ein Chip oft 3 LEDs – das zählt als <b>1</b> Pixel.</dd>
+  <dt>Länge</dt><dd>Gesamtlänge ohne Kabel, in cm.</dd>
+  <dt>Pixelabstand</dt><dd>Ergibt sich aus Länge und Pixelzahl. Ändert man ihn, passt sich die Länge an.</dd>
+  <dt>Farbfolge</dt><dd>In welcher Reihenfolge der Chip die Farben erwartet (RGB, GRB, BRG …). Leuchtet Rot als Grün oder Blau? Dann hier eine andere Folge wählen.</dd>
+  <dt>Universum</dt><dd>Art-Net-Universum, in dem der Streifen beginnt – so wie im Decoder eingestellt. Ein Universum reicht für 170 Pixel, danach geht es automatisch im nächsten weiter.</dd>
+  <dt>Startkanal</dt><dd>Erster DMX-Kanal im Universum, meist 1. Jedes Pixel braucht 3 Kanäle.</dd>
+  <dt>Leistung</dt><dd>Watt bei vollem Weiß (steht meist in der Beschreibung). Leer = Schätzung. Nur für die Watt-Anzeige.</dd>
+</dl>
+<p>Der dunkle Kasten darunter zeigt, welche Kanäle und Pixel in welchem Universum liegen.</p>
+<h3>Testen</h3>
+<ul>
+  <li><b>Identifizieren:</b> Anfang des Streifens leuchtet grün, Ende rot. So siehst du, welcher Streifen welcher ist und wo die Daten reingehen.
+  Nochmal auf <b>Identifizieren</b> klicken schaltet es wieder aus (auch beim Pixel suchen).</li>
+  <li><b>Pixel suchen:</b> ein einzelnes Pixel leuchtet weiß, jedes 10. schwach rot. Mit ◀ ▶ oder dem Regler wandern – <kbd>⇧</kbd> beim Ziehen = 10× feiner,
+  praktisch bei langen Streifen. <b>Knick nach diesem Pixel</b> setzt an der Stelle einen Knick, <b>Kabel nach diesem Pixel</b> fügt dort ein Kabelstück
+  ohne Pixel ein (50 cm, Länge danach unter „Knicke &amp; Abschnitte“ ändern).</li>
+</ul>
+<h3>Position</h3>
+<p><b>Anfang X / Y</b> in cm, <b>Drehen</b> um 90° um den Anfang, ⇄ tauscht Anfang und Ende.
+Einfacher geht es auf der Fläche: Streifen ziehen (<kbd>⌥</kbd> = frei ohne Einrasten).</p>
+<p><b>Mehrere Streifen zusammen verschieben:</b> <kbd>⇧</kbd> gedrückt halten und weitere Streifen anklicken (auf der Fläche oder in der Liste).
+Ziehen oder die Pfeiltasten verschieben dann alle gleich weit. Ein einfacher Klick auf einen Streifen wählt wieder nur diesen aus.</p>
+<h3>Knicke &amp; Abschnitte</h3>
+<ul>
+  <li><b>Knick:</b> der Streifen ändert die Richtung, z. B. um eine Ecke. Jeder Abschnitt hat eine eigene Richtung in Grad (0° = nach rechts, 90° = nach unten).</li>
+  <li><b>Kabel:</b> Stück ohne Pixel zwischen zwei Teilen eines Streifens.</li>
+  <li>Ein Abschnitt lässt sich auf <b>Aus</b> stellen – er leuchtet dann nie (z. B. hinter einem Möbel).</li>
+  <li>Auf der Fläche: <b>Doppelklick</b> auf den Streifen setzt einen Knick, Doppelklick auf einen Knick entfernt ihn.</li>
+</ul>
+</section>
+
+<section id="ausgabe">
+<h2>Ausgabe (Art-Net)</h2>
+<figure><img class="side" src="handbuch/ausgabe.png" alt="Einstellungen Ausgabe"></figure>
+<div class="box"><b>Kurz erklärt:</b> Art-Net schickt Lichtdaten übers Netzwerk an einen Decoder, der die Streifen ansteuert.
+Ein <b>Universum</b> sind 512 Kanäle = 170 RGB-Pixel. 300 Pixel brauchen also 2 Universen.</div>
+<dl>
+  <dt>Ziel-IP</dt><dd>IP-Adresse des Decoders. <code>255.255.255.255</code> schickt an alle Geräte im Netz.</dd>
+  <dt>Bilder/s</dt><dd>Wie oft pro Sekunde ein neues Bild rausgeht. 40 ist gut; ruckelt es über WLAN, 30.</dd>
+  <dt>Senden</dt><dd>Hauptschalter. Aus = Twilight rechnet und zeigt die Vorschau, schickt aber nichts an die LEDs.</dd>
+  <dt>Gamma</dt><dd>Passt die Helligkeit ans Auge an: weiche Fades, kräftige Farben, echtes Dunkel. <b>An lassen</b> – außer der Decoder macht selbst Gamma (z. B. WLED); dann nur an einer Stelle einschalten.</dd>
+  <dt>Verteilen</dt><dd>Schickt die Universen eines Bildes mit 1–4 ms Abstand statt alle auf einmal. Nur einschalten, wenn es flackert oder hängt.</dd>
+  <dt>ArtSync</dt><dd>Nach jedem Bild ein „Jetzt!“-Signal, damit alle Universen gleichzeitig umschalten. Nur, wenn der Decoder ArtSync kann – sonst aus.</dd>
+  <dt>Decoder · Suchen</dt><dd>Sucht Art-Net-Decoder im Netzwerk. Gefundene Geräte lassen sich mit einem Klick als Ziel übernehmen.</dd>
+</dl>
+<p>Darunter steht, wohin gerade gesendet wird. <b>Gelbe Hinweise</b> erscheinen, wenn etwas nicht passt – z. B. die Ziel-IP liegt in keinem Netz dieses Computers,
+der Anschluss hat keine feste IP (169.254…) oder die Ziel-IP ist der eigene Computer. Außerdem stehen dort die IP-Adressen dieses Computers:
+der Decoder muss im selben Adressbereich sein (z. B. beide <code>192.168.1.x</code>).</p>
+<h3 id="limiter">Helligkeit begrenzen</h3>
+<p>Legt fest, wie hell es höchstens wird: <b>Master 100 % ist dann dieser Wert.</b> Bei 60 % wird es also höchstens 60 % hell, egal wo der Master steht –
+der Master behält trotzdem seinen ganzen Weg. Gilt auch für die Handy-Fernbedienung. Darunter steht, wie viel Watt die Streifen bei voll Weiß ungefähr ziehen.
+Mit Gamma sinkt die Leistung stärker als der Prozentwert (60 % ≈ ein Drittel der Leistung). Doppelklick auf den Regler = 100 % (aus).</p>
+<h3>Universen</h3>
+<p>Nur zur Info: welche Streifen in welchem Universum liegen und wie voll es ist.</p>
+<h3>Beispiel: Gledopto mit WLED</h3>
+<ol>
+  <li>Gledopto einschalten. Ist er noch nicht in deinem WLAN, macht er ein eigenes WLAN auf („WLED-AP“) – mit dem verbinden.</li>
+  <li>In Twilight: Ziel-IP <code>4.3.2.1</code> (eigenes WLAN des Gledopto) bzw. seine IP in deinem Netz.</li>
+  <li>In WLED: <b>Config → Sync Interfaces</b>, Bereich „Network DMX input“: Typ <b>Art-Net</b>, DMX-Modus <b>Multi RGB</b>.
+    <b>Start universe</b> muss zum Streifen in Twilight passen – WLED steht ab Werk auf 1, Twilight beginnt bei 0. Also entweder in WLED 0 eintragen oder in Twilight beim Streifen Universum 1.</li>
+  <li>Gamma nur an einer Stelle: in Twilight an, in WLED unter <b>Config → LED Preferences</b> die Gamma-Korrektur aus.</li>
+</ol>
+<p><b>Mehrere Streifen an mehreren Ausgängen:</b> WLED behandelt alle Ausgänge wie <i>einen</i> langen Streifen – Ausgang 2 macht dort weiter,
+wo Ausgang 1 aufhört (170 Pixel pro Universum). In Twilight deshalb bei der Streifen-Liste <b>Adressen automatisch → Fortlaufend</b> wählen.
+Beispiel 2 × 100 Pixel: Streifen 1 = Universum 0 ab Kanal 1, Streifen 2 = Universum 0 ab Kanal 301 (läuft bis in Universum 1).
+„Einzeln“ (jeder Streifen sein eigenes Universum) passt nur, wenn du in WLED unter LED Preferences den Start von Ausgang 2 auf 170 stellst.</p>
+<p><b>Sehen die LEDs anders aus als die Vorschau?</b> Meist liegt es an WLED:</p>
+<ul>
+  <li><b>Zu dunkel / Übergänge zu hart:</b> Gamma läuft doppelt – in WLED unter <b>LED Preferences</b> beide Gamma-Haken aus.</li>
+  <li><b>Insgesamt gedämpft:</b> WLED rechnet seine eigene Helligkeit drauf – unter <b>Sync Interfaces</b> „Force max brightness“ einschalten.
+    Und unter <b>LED Preferences</b> den Strombegrenzer (Automatic Brightness Limiter) aus oder auf dein Netzteil einstellen – ab Werk begrenzt er stark.</li>
+  <li><b>Falsche Farben:</b> Farbfolge nur an einer Stelle. Stellt WLED die Farbfolge (LED Preferences → Color Order) schon richtig ein, in Twilight beim Streifen <b>RGB</b> wählen.</li>
+  <li>Der <b>Helligkeits-Limiter</b> in Twilight wirkt auch in der Vorschau.</li>
+  <li><b>Blinken / zufällige Blitzer, sobald Twilight sendet</b> (auch bei Blackout): Meist ist das Datensignal gestört – gemeinsame Masse (GND) von Netzteil,
+    Gledopto und allen Streifen prüfen, das Datenkabel zum ersten Pixel kurz halten. Über WLAN: die genaue IP des Gledopto eintragen
+    (nicht 255.255.255.255), ArtSync aus, lieber per LAN-Kabel. Steht das Bild still, schickt Twilight nur noch etwa ein Bild pro Sekunde.</li>
+  <li><b>Effekt ruckelt an den LEDs, über die WLED-App aber nicht</b>: Der Mac muss 40 Bilder pro Sekunde gleichmäßig losschicken.
+    Laptop ans Netzteil, Stromsparmodus aus (Systemeinstellungen → Batterie), Twilight-Fenster nicht minimieren. Unter Ausgabe meldet Twilight
+    „⚠ … Ruckler“, sobald ein Bild deutlich zu spät rausging – dann liegt es am Mac. Steht dort nichts, liegt es am Netzwerk (WLAN → lieber LAN-Kabel).
+    Solange Twilight läuft, schläft der Mac nicht von selbst ein.</li>
+</ul>
+</section>
+
+<section id="effekte">
+<h2>Effekte</h2>
+<figure><img class="side" src="handbuch/effekt.png" alt="Fenster Effekt"></figure>
+<ul>
+  <li>Unten unter <b>Clips → Effekte</b>: Klick auf einen Clip startet ihn. Das Zahnrad am Clip öffnet die Einstellungen, ohne ihn zu starten.</li>
+  <li><b>Suchen:</b> Feld oben in den Clips (oder <kbd>⌘F</kbd>) – zeigt nur Effekte, Presets und Pools, deren Name, Tag oder Effekt passt. <kbd>Esc</kbd> leert die Suche.</li>
+  <li><b>Anpinnen:</b> Stecknadel am Clip (erscheint beim Drüberfahren). Angepinnte Effekte und Presets stehen immer ganz vorne; nochmal klicken löst sie.</li>
+  <li>Im Fenster <b>Effekt</b> stehen die Regler des laufenden Effekts. <b>Zurücksetzen</b> stellt alle Regler auf Anfang.</li>
+  <li><b>Alle Regler funktionieren gleich:</b> Klick springt an die Stelle, Ziehen verändert den Wert. <kbd>⇧</kbd> beim Ziehen = Feinjustierung (10× langsamer).
+  <b>Doppelklick</b> = Standardwert. <b>Rechtsklick</b> oder Stift ✎ = genauen Wert eintippen.
+  Prozent-Regler rasten bei 25 / 50 / 75 % ein, die Richtung bei 0°, 45°, 90° … – mit <kbd>⌥</kbd> ziehst du frei.
+  Werte von 0 bis 1 stehen als Prozent da, Winkel ohne Nachkommastellen, das Tempo mit zwei.</li>
+  <li><b>Timing:</b> <b>Eigenes</b> = eigenes Tempo über den Regler. <b>BPM</b> = der Effekt läuft im Takt (siehe <a href="#tempo">Tempo</a>).</li>
+  <li><b>Farbmodus:</b> <b>Einfarbig</b>, <b>Bunt</b> (Regenbogen) oder <b>Eigene</b> – 2 bis 8 eigene Farben, die der Effekt verteilt.</li>
+  <li>Effekte mit dem Schild <b>STREIFEN</b> laufen entlang der Streifen statt über die Fläche (Komet, Lauflicht, Scanner, Füllen, Theater, Welle, Pegel).</li>
+</ul>
+<h3>Wirkt auf</h3>
+<p>Welche Streifen der Effekt bespielt. Ausgeschaltete Streifen bleiben dunkel.</p>
+<h3>Weitere Effekte (Ebenen)</h3>
+<p>Einen Clip in den Bereich <b>Weitere Effekte</b> ziehen – er legt sich über den Haupteffekt. Jede Ebene hat eigene Regler, Deckkraft, ein Auge zum Ausblenden und einen Mischmodus:</p>
+<ul>
+  <li><b>Normal:</b> Schwarz ist durchsichtig.</li>
+  <li><b>Addieren:</b> Farben addieren sich.</li>
+  <li><b>Aufhellen:</b> die hellere Farbe gewinnt.</li>
+  <li><b>Maske:</b> darunter scheint nur dort durch, wo diese Ebene hell ist – ihre Farbe spielt keine Rolle, nur die Helligkeit.
+  Tipp: Plasma im Modus „Regenbogen“ ist überall gleich hell und verdeckt als Maske nichts; mit <b>Palette</b> und Schwarz als einer der Farben entsteht ein fließendes Muster.</li>
+</ul>
+</section>
+
+<section id="presets">
+<h2>Presets, Flash &amp; Überblenden</h2>
+<h3>Presets</h3>
+<p>Im Fenster Effekt unter <b>Als Preset speichern</b>: Name und Tags vergeben, dann <b>Als Preset speichern</b>.
+Ein Preset merkt sich den Effekt mit allen Reglern und weiteren Effekten. Presets stehen unten unter <b>Clips → Presets</b>.</p>
+<p>Schneller geht's mit dem <b>+</b> unten rechts in den Clips (bei Effekte und Presets): Es öffnet ein kleines Fenster für Name, Flash und Tags – <b>Speichern</b> legt den gerade laufenden Effekt als neues Preset an, <b>Abbrechen</b> verwirft es. Im Tag-Feld fügt Enter den Tag hinzu.</p>
+<h3>Sortieren &amp; nach Tags filtern</h3>
+<p>Unter <b>Clips → Presets</b> steht oben rechts:</p>
+<ul>
+  <li><b>Sortieren:</b> Neueste, Name oder Tags. Bei <b>Tags</b> steht jeder Tag klein als Überschrift, darunter alle Presets mit diesem Tag (ein Preset mit mehreren Tags steht mehrfach da, Presets ohne Tag unter „Ohne Tag“).</li>
+  <li>Die <b>Tags</b> als kleine Schildchen zum Filtern – sie erscheinen, sobald du nach <b>Tags</b> sortierst (bei Neueste/Name sind sie ausgeblendet und der Filter aus): einen oder mehrere antippen – z. B. „Blau“ und „Rot“ zeigt alles mit Blau <i>oder</i> Rot. Nochmal antippen hebt den Filter auf; keiner gewählt = alle.</li>
+</ul>
+<p>Am Handy: Sortieren rechts neben „Looks“, darunter die Tags. Computer und Handy merken sich ihre Auswahl jeweils selbst.</p>
+<h3>Flash</h3>
+<p>Ein Preset mit <b>Flash</b> läuft nur, solange es gedrückt wird (Maus, Launchpad, Handy).</p>
+<ul>
+  <li><b>Ersetzen:</b> nur der Flash ist zu sehen.</li>
+  <li><b>Drüber:</b> der Flash legt sich über alles, Schwarz im Flash ist durchsichtig.</li>
+</ul>
+<h3>Überblenden (Soft Switch)</h3>
+<p>Oben in der Leiste neben Master: <b>Überblenden</b> (bis 60 s – die linke Hälfte des Reglers deckt 0–10 s fein ab, die rechte 10–60 s). Jeder Wechsel zu einem anderen Effekt oder Preset blendet so lange weich über –
+der alte Look blendet aus, der neue ein. Gilt für Klicks am Computer, Launchpad und Handy. <b>aus</b> = harter Schnitt, Doppelklick setzt auf aus.
+Mit ✎ oder Rechtsklick Sekunden eintippen. Lässt sich auch per MIDI belegen (Drehregler: 0–60 s, Mitte = 10 s; Taste: aus ↔ 2 s).</p>
+<h3>Weitergeben</h3>
+<p><b>Import/Export → Presets exportieren …</b> speichert alle Presets als Datei (ohne Streifen).
+<b>Presets hinzufügen …</b> lädt so eine Datei ins aktuelle Projekt; vorhandene Presets bleiben.</p>
+</section>
+
+<section id="tempo">
+<h2>Tempo</h2>
+<ul>
+  <li><b>TAP</b> (<kbd>T</kbd>): ein paar Mal im Takt tippen – Twilight übernimmt das Tempo. Ändert nur das Tempo, nicht die Eins.</li>
+  <li><b>START</b> (<kbd>1</kbd>): ab jetzt ist Schlag 1. Alle Effekte im BPM-Modus starten von vorn.</li>
+  <li><b>BPM</b> direkt eintippen; <b>÷2</b> und <b>×2</b> halbieren bzw. verdoppeln.</li>
+  <li>Bei Effekten <b>Timing: BPM</b> wählen, damit sie im Takt laufen.</li>
+</ul>
+</section>
+
+<section id="handy">
+<h2>Handy-Fernbedienung</h2>
+<ol>
+  <li>Am Computer: Menü <b>Ausgabe → Handy-Fernbedienung</b>. PIN (4–8 Ziffern) eintragen, <b>Erlauben</b> einschalten. Darunter erscheint die Adresse, z. B. <code>http://192.168.1.20:3000</code>.</li>
+  <li>Handy ins <b>selbe WLAN</b> wie den Computer, die Adresse in Safari öffnen, PIN eingeben. Das Handy merkt sich den PIN.</li>
+  <li>macOS fragt beim ersten Mal, ob „node“ eingehende Verbindungen annehmen darf → <b>Erlauben</b>.</li>
+</ol>
+<p><b>Tipp:</b> In Safari „Teilen → Zum Home-Bildschirm“ – dann liegt Twilight wie eine App mit eigenem Symbol auf dem Handy.</p>
+<p>Auf dem Handy: Looks (deine Presets), Flash-Presets (gedrückt halten), Helligkeit, Blackout, TAP und START.
+<b>Erlauben</b> aus = alle Handys werden sofort getrennt.</p>
+<h3>Effekt anpassen am Handy</h3>
+<p>Ist <b>Effekte anpassen</b> eingeschaltet (Standard), gibt es auf dem Handy zusätzlich:</p>
+<ul>
+  <li><b>Anpassen</b> (Knopf neben dem laufenden Look): alle Regler des laufenden Effekts – Tempo, Größe, Farben usw. Das gilt sofort; das gespeicherte Preset bleibt unverändert.</li>
+  <li><b>Überblenden:</b> die Soft-Switch-Zeit für Wechsel.</li>
+</ul>
+<p>Grundlegendes bleibt am Computer: Streifen, Ausgabe, Helligkeits-Limiter, MIDI, Projekte, Presets speichern oder löschen.
+Wer nur umschalten soll (z. B. Gäste), bekommt den PIN bei ausgeschaltetem <b>Effekte anpassen</b>.</p>
+</section>
+
+<section id="midi">
+<h2>Steuerung: MIDI, Launchpad &amp; Tastenkürzel</h2>
+<p>Menü <b>Steuerung → Steuerung einrichten</b>. MIDI funktioniert in <b>Chrome</b> oder <b>Firefox</b>, nicht in Safari – eigene Tastenkürzel überall.</p>
+<dl>
+  <dt>Eingang</dt><dd>Das Gerät, dessen Tasten Twilight steuern (z. B. Launchpad). Wird beim Anschließen automatisch erkannt.</dd>
+  <dt>LED-Ausgang</dt><dd>Wohin Twilight die Pad-Farben schickt – meist dasselbe Gerät.</dd>
+  <dt>Pads leuchten</dt><dd>Belegte Pads leuchten in der Farbe ihres Clips.</dd>
+</dl>
+<h3>Belegen (wie in Ableton)</h3>
+<ol>
+  <li>Menü <b>Steuerung → MIDI lernen</b> bzw. <b>Tasten lernen</b> (oder die Links unter „Belegung“). Solange gelernt wird, ist das Menü Steuerung unterstrichen.</li>
+  <li>Ein Element in Twilight anklicken – Clip, Regler, TAP, Blackout …</li>
+  <li>Pad oder Regler am Controller drücken bzw. bewegen – oder beim Tasten lernen eine Taste der Tastatur drücken (auch mit <kbd>⇧</kbd> oder <kbd>⌥</kbd>). Fertig.</li>
+  <li>Rechtsklick auf ein Element löscht seine Belegung. <kbd>Esc</kbd> beendet das Lernen.</li>
+</ol>
+<p>Jedes Element kann ein MIDI-Pad <b>und</b> eine Taste haben. Eigene Tasten gehen vor die eingebauten (z. B. <kbd>T</kbd> für Tap).
+Tasten mit <kbd>⌘</kbd> bleiben für Speichern, Rückgängig usw. reserviert; <kbd>Esc</kbd> und <kbd>Tab</kbd> sind nicht belegbar.
+Beim Tippen in ein Textfeld lösen Tasten nichts aus. Alle eigenen Tasten stehen unter <b>Hilfe → Tastenkürzel</b>.</p>
+<p><b>Belegungs-Presets:</b> eine komplette Belegung unter einem Namen speichern und später mit einem Klick laden; <b>Exportieren</b> / <b>Importieren</b> als Datei.
+<b>Virtuelles Launchpad:</b> zum Ausprobieren ohne Gerät – schwebt über der Fläche, Klick = Pad drücken, und zeigt die Farben, die das echte Launchpad zeigen würde.</p>
+</section>
+
+<section id="fenster">
+<h2>Fenster anordnen</h2>
+<ul>
+  <li>Menü <b>Fenster</b> (oder Rechtsklick in der Seitenleiste): Fenster und einzelne Bereiche ein- und ausblenden.</li>
+  <li><b>Tabs ziehen:</b> eine blaue Fläche zeigt, wo das Fenster landet – in einer Tab-Leiste, daneben oder an Stelle eines Fensters.</li>
+  <li>Unten mehrere Fenster nebeneinander: <kbd>⇧</kbd>-Klick auf einen Tab.</li>
+  <li>Rechtsklick auf eine Bereichs-Überschrift: <b>Als eigenes Fenster lösen</b>.</li>
+  <li><b>Fenster → Darstellung …</b>: Schriftart, <b>Grundton</b> (Dunkel warm oder Grau) und <b>Auswahlfarbe</b> – die Farbe für alles, was an oder ausgewählt ist (laufender Clip, aktive Tags, Schalter). Rot steht immer für Dinge, die etwas beenden, löschen oder wichtig sind (Blackout, Löschen, Beenden, Schließen). Die Wahl gilt für diesen Computer.</li>
+</ul>
+</section>
+
+<section id="tasten">
+<h2>Tastenkürzel</h2>
+<table>
+  <tr><th>Taste</th><th>Funktion</th></tr>
+  <tr><td><kbd>T</kbd></td><td>Tap (Tempo tippen)</td></tr>
+  <tr><td><kbd>1</kbd></td><td>Start – Schlag 1 setzen</td></tr>
+  <tr><td><kbd>F</kbd></td><td>Vorschau einpassen</td></tr>
+  <tr><td><kbd>+</kbd> / <kbd>−</kbd></td><td>Vorschau zoomen</td></tr>
+  <tr><td><kbd>Leertaste</kbd> + Ziehen</td><td>Ansicht verschieben</td></tr>
+  <tr><td><kbd>⌘Z</kbd> / <kbd>⇧⌘Z</kbd></td><td>Rückgängig / Wiederholen</td></tr>
+  <tr><td><kbd>⌘S</kbd> / <kbd>⇧⌘S</kbd></td><td>Speichern / Speichern unter</td></tr>
+  <tr><td><kbd>⌘O</kbd></td><td>Projekt öffnen</td></tr>
+  <tr><td><kbd>Entf</kbd></td><td>Gewählten Streifen löschen (beim Einrichten)</td></tr>
+  <tr><td><kbd>⇧</kbd> + Regler ziehen</td><td>Feinjustierung</td></tr>
+  <tr><td><kbd>⌥</kbd> + Regler ziehen</td><td>ohne Einrasten</td></tr>
+  <tr><td>Rechtsklick / Doppelklick auf Regler</td><td>Wert eintippen / Standardwert</td></tr>
+  <tr><td><kbd>Esc</kbd></td><td>Menü, Dialog, Einstellungen-Fenster oder Lern-Modus schließen</td></tr>
+  <tr><td><kbd>⌘F</kbd></td><td>Clips durchsuchen</td></tr>
+</table>
+</section>
+
+<section id="probleme">
+<h2>Probleme lösen</h2>
+<h3>Die LEDs bleiben dunkel</h3>
+<ul>
+  <li>Steht unter Ausgabe ein <b>gelber Hinweis</b>? Der sagt meist genau, was fehlt.</li>
+  <li>Ziel-IP richtig? Computer und Decoder müssen im selben Adressbereich sein.</li>
+  <li><b>Senden</b> an, <b>Blackout</b> aus, <b>Master</b> und Limiter nicht auf 0?</li>
+  <li>Universum im Streifen = Universum im Decoder? (Manche Decoder zählen ab 1, Twilight ab 0.)</li>
+  <li>QLC+ oder ein anderes Art-Net-Programm komplett beenden (<kbd>⌘Q</kbd>).</li>
+</ul>
+<h3>Falsche Farben</h3>
+<p>Rot leuchtet grün oder blau → <b>Farbfolge</b> des Streifens ändern (z. B. GRB oder BRG).</p>
+<h3>Nur ein Teil leuchtet</h3>
+<p>Pixelzahl prüfen. Bei mehr als 170 Pixeln braucht der Streifen ein zweites Universum – auch der Decoder muss das erwarten.</p>
+<h3>Flackern oder Ruckeln</h3>
+<p><b>Bilder/s</b> auf 30 senken, <b>Verteilen</b> einschalten, <b>ArtSync</b> ausschalten. Über WLAN lieber ein Netzwerkkabel nehmen.</p>
+<h3>Handy verbindet nicht</h3>
+<p>Selbes WLAN? <b>Erlauben</b> an? Hat macOS „node“ die Verbindung erlaubt (Systemeinstellungen → Netzwerk → Firewall)?</p>
+<h3>Es läuft noch eine alte Version</h3>
+<p>Oben links steht die Version. Läuft eine alte, im Terminal <code>pkill -f "node server.js"</code> eingeben und neu starten.</p>
+</section>
+
+</div></main>
+<script>
+  // Inhaltsverzeichnis aus den Abschnitten bauen, Version aus der Twilight-Seite übernehmen
+  const toc = document.getElementById('toc'), main = document.getElementById('main');
+  const secs = [...document.querySelectorAll('section')];
+  const links = secs.map((s) => {
+    const a = document.createElement('a');
+    a.href = '#' + s.id; a.textContent = s.querySelector('h2').textContent;
+    toc.appendChild(a); return a;
+  });
+  try { const v = window.opener && window.opener.document.querySelector('.brand .ver'); if (v) document.getElementById('ver').textContent = v.textContent; } catch (e) {}
+  function mark() {
+    let cur = secs[0];
+    for (const s of secs) if (s.getBoundingClientRect().top < 140) cur = s;
+    // ganz unten angekommen: letzter sichtbarer Abschnitt
+    if (main.scrollTop + main.clientHeight >= main.scrollHeight - 4) cur = secs.filter((x) => x.style.display !== 'none').pop() || cur;
+    links.forEach((a, i) => a.classList.toggle('on', secs[i] === cur));
+  }
+  main.addEventListener('scroll', mark); mark();
+  // Suche: blendet Abschnitte aus, in denen das Wort nicht vorkommt
+  document.getElementById('search').addEventListener('input', (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    secs.forEach((s, i) => {
+      const hit = !q || s.textContent.toLowerCase().includes(q);
+      s.style.display = hit ? '' : 'none';
+      links[i].classList.toggle('hidden', !hit);
+    });
+    mark();
+  });
+  // erst nach dem Laden der Bilder springen, sonst verschiebt sich die Seite noch
+  const jump = () => { if (!location.hash) return; const t = document.querySelector(location.hash); if (t) { main.style.scrollBehavior = 'auto'; t.scrollIntoView(); main.style.scrollBehavior = ''; mark(); } };
+  jump(); window.addEventListener('load', jump);
+  window.addEventListener('hashchange', () => { const t = document.querySelector(location.hash); if (t) t.scrollIntoView({ behavior: 'smooth' }); });
+</script>
+</body>
+</html>
