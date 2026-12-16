@@ -12,7 +12,7 @@ Node.js ist schon im Ordner `runtime` dabei – nichts installieren.
 - **Beenden:** einfach das Twilight-Fenster (bzw. den Tab) im Browser schließen – Twilight beendet sich nach ein paar Sekunden selbst und schaltet die LEDs aus. Neu laden beendet nichts. Alternativ Menü **Projekt → Twilight beenden**.
 - Nochmal auf „start“ doppelklicken, während Twilight läuft, öffnet einfach wieder das Fenster.
 - Tipp Mac: Damit sich auch das Terminal-Fenster von selbst schließt, einmal in Terminal → Einstellungen → Profile → Shell bei „Nach Beenden der Shell“ „Fenster schließen“ wählen. Unter Windows schließt es sich von selbst.
-- Oben links steht die Version (z. B. v1.86). Läuft noch eine alte Version, auf dem Mac im Terminal `pkill -f "node server.js"` eingeben.
+- Oben links steht die Version (z. B. v1.87). Läuft noch eine alte Version, auf dem Mac im Terminal `pkill -f "node server.js"` eingeben.
 - Ausführliche Anleitung: in Twilight Menü **Hilfe → Handbuch** (oder F1).
 
 ## Live und Einrichten

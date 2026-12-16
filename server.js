@@ -22,7 +22,7 @@ const PROJECTS_DIR = path.join(__dirname, 'projekte'); // benannte Projekte (Spe
 const PROJECT_EXT = '.twilight.json';
 const CONFIG_FILE = path.join(__dirname, 'einstellungen.json'); // Einstellungen dieses Computers (nicht Teil eines Projekts)
 
-const VERSION = '1.86';
+const VERSION = '1.87';
 
 // Mac: solange Twilight läuft, nicht von selbst einschlafen (sonst bleiben mitten in der Show die LEDs stehen).
 // caffeinate gehört zu macOS und beendet sich automatisch, sobald Twilight beendet wird.
