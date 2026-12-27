@@ -1,0 +1,9 @@
+{
+  "name": "twilight-plugin-dmx-spots",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Twilight-Plug-in: DMX-Spots über Enttec Open DMX USB oder Art-Net",
+  "dependencies": {
+    "serialport": "^13.0.0"
+  }
+}

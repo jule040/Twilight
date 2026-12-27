@@ -34,6 +34,65 @@ if (process.platform === 'darwin') {
   } catch {}
 } // muss zur Oberfläche passen (index.html) – sonst meldet der Browser "neu starten"
 
+// ---------- Plug-ins ----------
+// Jeder Unterordner von plugins/ ist ein Plug-in (z. B. plugins/dmx-spots). Fehlt der Ordner, läuft Twilight wie immer.
+//   shared.js – Beschreibung (Geräte, Felder, Einstellungen); wird auch im Browser geladen
+//   server.js – Ausgabe (bekommt jedes Bild die Farben seiner Geräte)
+// Ein Fehler in einem Plug-in hält Twilight nicht an: das Plug-in wird nur als "Fehler" angezeigt.
+const PLUGIN_DIR = path.join(__dirname, 'plugins');
+const plugins = [];
+function pluginCall(p, what, fn) {
+  try { return fn(); }
+  catch (err) {
+    p.status = { ...(p.status || {}), level: 'error', text: `Fehler (${what}): ${err.message}` };
+    if (p.lastErr !== err.message) { p.lastErr = err.message; console.error(`  Plug-in ${p.id}: ${err.stack || err.message}`); }
+  }
+}
+function loadPlugins() {
+  let dirs = [];
+  try { dirs = fs.readdirSync(PLUGIN_DIR, { withFileTypes: true }).filter((d) => d.isDirectory() && /^[a-z0-9-]{1,40}$/.test(d.name)).map((d) => d.name).sort(); } catch { return; }
+  for (const id of dirs) {
+    const dir = path.join(PLUGIN_DIR, id);
+    const p = { id, dir, name: id, status: null, frame: [], universes: [], message: [], stop: [], hasShared: fs.existsSync(path.join(dir, 'shared.js')) };
+    plugins.push(p);
+    try {
+      if (p.hasShared) { require(path.join(dir, 'shared.js')); const def = Engine.pluginList().find((d) => d.id === id); if (def) p.name = def.name || id; }
+      if (fs.existsSync(path.join(dir, 'server.js'))) {
+        const api = {
+          id, dir, version: VERSION,
+          log: (...a) => console.log(`  [${p.name}]`, ...a),
+          onFrame: (fn) => p.frame.push(fn),        // fn({ items, settings }) – jedes Bild
+          onUniverses: (fn) => p.universes.push(fn), // fn(unis, { items, settings }) – Art-Net-Universen ergänzen
+          onMessage: (fn) => p.message.push(fn),    // fn(data, reply) – Nachricht aus der Oberfläche
+          onStop: (fn) => p.stop.push(fn),          // beim Beenden
+          setStatus: (st) => { p.status = st && typeof st === 'object' ? st : null; },
+        };
+        require(path.join(dir, 'server.js'))(api);
+      }
+      console.log(`  Plug-in geladen: ${p.name}`);
+    } catch (err) {
+      p.status = { level: 'error', text: `Konnte nicht geladen werden: ${err.message}` };
+      console.error(`  Plug-in ${id} konnte nicht geladen werden:`, err.message);
+    }
+  }
+}
+// Geräte eines Plug-ins mit ihren Ausgabefarben (0–255)
+function pluginFrameData(p, cols) {
+  const data = state.plugins && state.plugins[p.id];
+  const rgb = new Map((cols[p.id] || []).map((c) => [c.id, c.rgb]));
+  return {
+    items: ((data && data.items) || []).map((it) => ({ ...it, rgb: rgb.get(it.id) || [0, 0, 0] })),
+    settings: (data && data.settings) || {},
+  };
+}
+let pluginCols = {};
+function pluginFrame(colors) {
+  if (!plugins.length) return;
+  pluginCols = Engine.itemColors(state, map, colors);
+  for (const p of plugins) for (const fn of p.frame) pluginCall(p, 'Ausgabe', () => fn(pluginFrameData(p, pluginCols)));
+}
+loadPlugins();
+
 // ---------- Handy-Fernbedienung ----------
 // edit = Handy darf Effekte anpassen (Regler, Farben, Überblenden) – Streifen, Ausgabe, Projekte usw. nie
 let config = { remote: { enabled: false, pin: '', edit: true } };
@@ -289,6 +348,7 @@ function sendFrame(colors) {
   const ip = state.output.ip;
   if (!isIPv4(ip)) { stats.lastError = `Ungültige IP-Adresse: "${ip}"`; stats.lastErrorAt = Date.now(); return; }
   const unis = Engine.toUniverses(state, map, colors);
+  for (const p of plugins) for (const fn of p.universes) pluginCall(p, 'Art-Net', () => fn(unis, pluginFrameData(p, pluginCols)));
   // Steht das Bild still (Blackout, Master 0, ruhige Farbe), nicht 40-mal pro Sekunde dasselbe schicken,
   // sondern nur noch ca. jede Sekunde zur Bestätigung (wie es Art-Net vorsieht). Weniger Datenverkehr =
   // weniger Gelegenheiten für Störungen auf der Datenleitung und im WLAN.
@@ -339,7 +399,8 @@ function tick() {
     scheduleSave();
   }
   const colors = renderer.stepFlash(state, map, dt, identifyId, now, flash);
-  if (state.output.enabled && state.fixtures.length) sendFrame(colors);
+  if (state.output.enabled) pluginFrame(colors);
+  if (state.output.enabled && (state.fixtures.length || map.items.length)) sendFrame(colors);
   // genauer Takt: feste Zeitpunkte statt "immer X ms warten" – so summieren sich Verzögerungen nicht auf
   const ms = Number(process.hrtime.bigint()) / 1e6;
   nextTickAt = nextTickAt && nextTickAt + interval > ms - interval * 2 ? nextTickAt + interval : ms + interval;
@@ -401,6 +462,11 @@ function handleMessage(client, text) {
     if (identifyId && !state.fixtures.some((f) => f.id === String(identifyId).split('#')[0])) identifyId = null;
     broadcast({ type: 'state', state }, client);
     scheduleSave();
+  } else if (msg.type === 'plugin') {
+    const p = plugins.find((x) => x.id === msg.id);
+    if (!p) return;
+    const reply = (data) => send(client, { type: 'plugin', id: p.id, data });
+    for (const fn of p.message) pluginCall(p, 'Nachricht', () => fn(msg.data, reply));
   } else if (msg.type === 'identify') {
     identifyId = msg.id || null;
     broadcast({ type: 'identify', id: identifyId }, client);
@@ -584,6 +650,7 @@ function statusMessage() {
     netLog: netLog.filter((e) => now - e.at < 30 * 60000).slice(-8),
     hiccups: hiccups.filter((h) => now - h.at < 60000).length,
     maxGap: Math.max(0, ...hiccups.filter((h) => now - h.at < 60000).map((h) => h.gap)),
+    plugins: plugins.map((p) => ({ id: p.id, name: p.name, status: p.status })),
   };
   stats.packets = 0; stats.frames = 0; lastStatusAt = now;
   return msg;
@@ -617,6 +684,25 @@ const server = http.createServer((req, res) => {
   }
   if (pathname === '/') pathname = '/index.html';
   if (pathname === '/remote') pathname = '/remote.html';
+  // Plug-ins: nur ihre shared.js wird an den Browser ausgeliefert
+  const pm = /^\/plugins\/([a-z0-9-]{1,40})\/shared\.js$/.exec(pathname);
+  if (pm) {
+    const p = plugins.find((x) => x.id === pm[1] && x.hasShared);
+    if (!p) { res.writeHead(404); return res.end(); }
+    return fs.readFile(path.join(p.dir, 'shared.js'), (err, data) => {
+      if (err) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': MIME['.js'], 'Cache-Control': 'no-store' });
+      res.end(data);
+    });
+  }
+  if (pathname === '/index.html' && plugins.some((p) => p.hasShared)) {
+    return fs.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8', (err, html) => {
+      if (err) { res.writeHead(404); return res.end('Nicht gefunden'); }
+      const tags = plugins.filter((p) => p.hasShared).map((p) => `<script src="plugins/${p.id}/shared.js"></script>`).join('\n  ');
+      res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+      res.end(html.replace('<script src="app.js"></script>', `${tags}\n  <script src="app.js"></script>`));
+    });
+  }
   const file = path.join(PUBLIC_DIR, path.normalize(pathname));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {
@@ -636,11 +722,6 @@ server.on('error', (err) => {
   else console.error(err);
   process.exit(1);
 });
-
-// Mac nicht einschlafen lassen und Twilight nicht ausbremsen, solange es läuft
-if (process.platform === 'darwin') {
-  try { require('child_process').spawn('caffeinate', ['-i', '-w', String(process.pid)], { stdio: 'ignore' }).on('error', () => {}).unref(); } catch {}
-}
 
 server.listen(PORT, HOST, () => {
   console.log(`\n  Twilight v${VERSION} läuft!`);
@@ -670,7 +751,9 @@ function shutdown() {
   const wasBlackout = state.blackout;
   state.blackout = true;
   const colors = renderer.step(state, map, 0, null, Date.now());
-  if (state.output.enabled && state.fixtures.length) sendFrame(colors);
+  if (state.output.enabled) pluginFrame(colors);
+  if (state.output.enabled && (state.fixtures.length || map.items.length)) sendFrame(colors);
+  for (const p of plugins) for (const fn of p.stop) pluginCall(p, 'Beenden', fn);
   clearTimeout(saveTimer);
   state.blackout = wasBlackout;
   backupNow();

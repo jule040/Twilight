@@ -743,9 +743,100 @@
       const pts = stripPixels(f);
       pts.forEach((pt, i) => pixels.push({ x: pt.x, y: pt.y, f: fi, i, n: pts.length, gid: pixels.length, seg: pt.seg, key: pt.key, off: pt.off }));
     });
+    // Geräte aus Plug-ins (z. B. DMX-Spots): je ein einzelner Punkt hinter allen Streifen-Pixeln.
+    // Sie laufen durch dieselben Effekte wie die Pixel (wie ein eigener, 1 Pixel langer Streifen).
+    const items = [];
+    let fi = state.fixtures.length;
+    for (const { plugin, item } of pluginItems(state)) {
+      const key = itemKey(plugin.id, item.id);
+      items.push({ plugin: plugin.id, id: item.id, gid: pixels.length, key });
+      pixels.push({ x: item.x, y: item.y, f: fi++, i: 0, n: 1, gid: pixels.length, key, item: true });
+    }
     const space = effectSpace(state, pixels);
     for (const p of pixels) placeInSpace(space, p);
-    return { pixels, starts, space };
+    return { pixels, starts, space, items };
+  }
+
+  // ---------- Plug-ins ----------
+  // Ein Plug-in meldet sich mit registerPlugin({ id, name, item, fields, settings, normalize }) an.
+  // Seine Daten liegen im Projekt unter state.plugins[id] = { items: [...], settings: {...} }.
+  // Ist ein Plug-in nicht installiert, bleiben seine Daten unverändert im Projekt erhalten – es passiert nur nichts damit.
+  const PLUGINS = {};
+  const itemKey = (pluginId, itemId) => 'p:' + pluginId + ':' + itemId;
+  function registerPlugin(def) {
+    if (!def || typeof def.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(def.id)) throw new Error('Plug-in braucht eine id (a–z, 0–9, -)');
+    PLUGINS[def.id] = { fields: [], settings: [], ...def };
+    return PLUGINS[def.id];
+  }
+  function pluginList() { return Object.values(PLUGINS); }
+  // alle Geräte aller installierten Plug-ins, in fester Reihenfolge
+  function pluginItems(state) {
+    const out = [];
+    for (const plugin of pluginList()) {
+      if (!plugin.item) continue;
+      const data = state.plugins && state.plugins[plugin.id];
+      for (const item of (data && data.items) || []) out.push({ plugin, item });
+    }
+    return out;
+  }
+  function pluginData(state, id) {
+    if (!state.plugins) state.plugins = {};
+    if (!state.plugins[id]) state.plugins[id] = normalizePluginData(PLUGINS[id], {});
+    return state.plugins[id];
+  }
+  // Wert eines Felds aus der Beschreibung (fields/settings) prüfen
+  function fieldValue(fd, v) {
+    if (fd.type === 'number') {
+      const lo = fd.min ?? -1e9, hi = fd.max ?? 1e9;
+      let x = Number(v); if (!Number.isFinite(x)) x = fd.default ?? lo;
+      if (fd.step === undefined || fd.step >= 1) x = Math.round(x);
+      return Math.min(hi, Math.max(lo, x));
+    }
+    if (fd.type === 'select') {
+      const opts = fd.options || [];
+      if (opts.some(([o]) => o === v) || fd.free) return typeof v === 'string' ? v.slice(0, 200) : fd.default;
+      return fd.default ?? (opts[0] ? opts[0][0] : '');
+    }
+    if (fd.type === 'check') return v === undefined ? !!fd.default : !!v;
+    return typeof v === 'string' ? v.slice(0, 200) : (fd.default ?? '');
+  }
+  function normalizePluginData(plugin, d) {
+    d = d && typeof d === 'object' ? d : {};
+    const settings = {};
+    for (const fd of plugin.settings || []) settings[fd.key] = fieldValue(fd, d.settings ? d.settings[fd.key] : undefined);
+    const seen = new Set();
+    const items = (Array.isArray(d.items) ? d.items : []).filter((it) => it && typeof it === 'object').slice(0, 512).map((it, i) => {
+      let id = typeof it.id === 'string' && it.id && !seen.has(it.id) ? it.id : newId();
+      seen.add(id);
+      const out = { id, name: String(it.name || `${(plugin.item && plugin.item.label) || 'Gerät'} ${i + 1}`).slice(0, 60), x: num(it.x, 0), y: num(it.y, 0) };
+      for (const fd of plugin.fields || []) out[fd.key] = fieldValue(fd, it[fd.key]);
+      return out;
+    });
+    let res = { ...d, settings, items };
+    if (typeof plugin.normalize === 'function') { try { res = plugin.normalize(res) || res; } catch {} }
+    return res;
+  }
+  function normalizePlugins(p) {
+    const out = {};
+    if (!p || typeof p !== 'object' || Array.isArray(p)) return out;
+    for (const [id, d] of Object.entries(p)) {
+      if (!/^[a-z0-9-]{1,40}$/.test(id) || !d || typeof d !== 'object') continue;
+      out[id] = PLUGINS[id] ? normalizePluginData(PLUGINS[id], d) : JSON.parse(JSON.stringify(d)); // fremdes Plug-in: unverändert behalten
+    }
+    for (const plugin of pluginList()) if (!out[plugin.id]) out[plugin.id] = normalizePluginData(plugin, {});
+    return out;
+  }
+  // Ausgabefarben der Plug-in-Geräte (0–255, mit Master, Limiter und Gamma – wie bei den LED-Streifen)
+  function itemColors(state, map, colors) {
+    const master = outLevel(state);
+    const gamma = state.output.gamma ? 2.2 : 1;
+    const out = {};
+    for (const it of map.items || []) {
+      const k = it.gid * 3;
+      const rgb = [0, 1, 2].map((j) => (k + j < colors.length ? Math.round(255 * Math.pow(clamp(colors[k + j]) * master, gamma)) : 0));
+      (out[it.plugin] || (out[it.plugin] = [])).push({ id: it.id, rgb });
+    }
+    return out;
   }
 
   // DMX-Adresse eines Pixels: [Universum, Kanal-Index 0..511]
@@ -964,7 +1055,9 @@
       if (this.colors.length !== n * 3) this.colors = new Float32Array(n * 3);
       // identifyId: "streifenId" = Identifizieren, "streifenId#pixel" = Pixel suchen
       const idParts = identifyId ? String(identifyId).split('#') : [];
-      const idf = identifyId ? state.fixtures.findIndex((f) => f.id === idParts[0]) : -1;
+      // Plug-in-Gerät identifizieren ("p:plugin:id"): wie ein 1-Pixel-Streifen
+      const idItem = identifyId && String(identifyId).startsWith('p:') ? map.pixels.find((p) => p.key === identifyId) : null;
+      const idf = idItem ? idItem.f : identifyId ? state.fixtures.findIndex((f) => f.id === idParts[0]) : -1;
       const findPx = idParts[1] ? Number(idParts[1]) : 0;
       if (def.units) {
         const ids = new Map();
@@ -1010,6 +1103,7 @@
             else if (p.i === 0) { o[0] = 0; o[1] = 0.35; o[2] = 0; }
             else { o[0] = o[1] = o[2] = 0; }
           }
+          else if (p.item) { o[0] = o[1] = o[2] = blink; }
           else if (p.i === 0) { o[0] = 0; o[1] = 1; o[2] = 0; }
           else if (p.i === p.n - 1) { o[0] = 1; o[1] = 0; o[2] = 0; }
           else { o[0] = o[1] = o[2] = 0.35 * blink; }
@@ -1282,6 +1376,7 @@
       transition: null,
       recentColors: [],
       pins: [],
+      plugins: {},
       midi: { mappings: [], profiles: [], feedback: true },
     };
   }
@@ -1376,6 +1471,7 @@
       recentColors: Array.isArray(s.recentColors) ? s.recentColors.filter(isHex).slice(0, 12) : [],
       pins: Array.isArray(s.pins) ? [...new Set(s.pins.filter((k) => EFFECTS[k]))] : [], // angepinnte Effekte
       midi: normalizeMidi(s.midi),
+      plugins: normalizePlugins(s.plugins), // Daten der Plug-ins (z. B. DMX-Spots)
     };
   }
 
@@ -1383,6 +1479,7 @@
     POOLS, fmtParam, XFADE_MAX, XFADE_CURVE, xfadeFromPos, xfadeToPos, ORDERS, MULTS, PARAMS, EFFECTS, BLEND_MODES, Renderer, blendInto, powerOf, outLevel, WATT_PER_PIXEL, normalizeStack, buildMap, effectSpace, placeInSpace, toUniverses,
     layout, normAngle, kinkAfterPixel, moveKink, insertCable, removeCable, kinkAtSegment, removeKink, straighten, setTotalPixels, setSegmentPixels, setPitch,
     rotateFixture, reverseFixture, segLength, segName, pixelAddress, fixtureUniverses, universeUsage,
+    registerPlugin, pluginList, pluginItems, pluginData, itemKey, itemColors, fieldValue, normalizePlugins,
     fixtureLength, getParam, paramVisible, canSync, poolPresets, quantTime, nextAutoAt, fadeTransition, applyPreset, cuePool, autoAdvance, livePatch, applyLivePatch, normalizeMappings, clockBeats, setBpm, defaultState, normalizeState, normalizeFixture, newId, DEFAULT_VIEW,
   };
 });

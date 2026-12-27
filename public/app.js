@@ -73,6 +73,12 @@
   const groupIds = new Set();
   const inGroup = (f) => !!f && (f.id === selectedId || (!!selectedId && groupIds.has(f.id)));
   const groupList = () => state.fixtures.filter(inGroup);
+  // Plug-in-Geräte (z. B. DMX-Spots): ausgewählt ist höchstens eines { plugin, id } – dann ist kein Streifen ausgewählt
+  let selItem = null;
+  const itemPlugins = () => E.pluginList().filter((p) => p.item);
+  const pluginDef = (id) => E.pluginList().find((p) => p.id === id) || null;
+  const itemsOf = (pid) => ((state.plugins && state.plugins[pid] && state.plugins[pid].items) || []);
+  const selectedItem = () => (selItem ? itemsOf(selItem.plugin).find((it) => it.id === selItem.id) || null : null);
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const round1 = (v) => Math.round(v * 10) / 10;
 
@@ -195,6 +201,7 @@
         state = next;
         map = E.buildMap(state);
         if (selectedId && !selected()) selectedId = null; // Auswahl nur aufheben, wenn der Streifen weg ist
+        if (selItem && !selectedItem()) selItem = null;
         activePreset = state.presets.findIndex((p) => p.id === state.live.presetId);
         // erster Stand nach dem Verbinden ist der Ausgangspunkt, spätere (z. B. Sicherung geladen) lassen sich rückgängig machen
         if (firstServerState) { firstServerState = false; undoRebase(); } else undoCommit();
@@ -221,7 +228,7 @@
       } else if (m.type === 'identify') {
         identifyId = m.id; renderFixtureProps();
       } else if (m.type === 'status') {
-        serverStatus = m; renderStatus();
+        serverStatus = m; renderStatus(); renderPluginStatus();
       }
     };
     ws.onclose = () => { connected = false; serverStatus = null; renderStatus(); if (!quitting) setTimeout(connect, 2000); };
@@ -1759,7 +1766,23 @@
       }
       box.appendChild(el);
     }
-    if (!state.fixtures.length) box.innerHTML = '<div class="empty">Keine Streifen vorhanden.</div>';
+    // Plug-in-Geräte (z. B. Spots): je eine Zeile mit Schalter
+    for (const pl of itemPlugins()) {
+      for (const it of itemsOf(pl.id)) {
+        const key = E.itemKey(pl.id, it.id);
+        total++; if (!ex.has(key)) active++;
+        const row = document.createElement('div');
+        row.className = 't-strip';
+        row.innerHTML = `<div class="t-row"><button class="t-chev" disabled></button><span class="t-name"></span><small class="t-info"></small><input type="checkbox" class="switch"></div>`;
+        row.querySelector('.t-name').textContent = it.name;
+        row.querySelector('.t-info').textContent = pl.item.label;
+        const sw = row.querySelector('.switch');
+        sw.checked = !ex.has(key);
+        sw.onchange = () => { if (sw.checked) ex.delete(key); else ex.add(key); save(); };
+        box.appendChild(row);
+      }
+    }
+    if (!state.fixtures.length && !(map.items && map.items.length)) box.innerHTML = '<div class="empty">Keine Streifen vorhanden.</div>';
     info.innerHTML = ex.size
       ? `${active} von ${total} Abschnitten · <button class="link t-all">alle an</button>`
       : 'alle Streifen';
@@ -1901,6 +1924,198 @@
     }
     for (const id of ['#dupStrip', '#flipStrip', '#delStrip']) $(id).disabled = !selected();
     renderUniverses();
+    renderItemLists();
+  }
+
+  // ---------- Plug-in-Geräte (z. B. DMX-Spots) ----------
+  function itemsChanged() {
+    // Werte prüfen lassen (wie auf dem Server), damit Browser und Server dasselbe sehen
+    for (const pl of itemPlugins()) if (state.plugins && state.plugins[pl.id]) state.plugins[pl.id] = E.normalizePlugins({ [pl.id]: state.plugins[pl.id] })[pl.id];
+    fixturesChanged();
+  }
+  function selectItem(pid, id) {
+    selectedId = null; groupIds.clear();
+    selItem = id ? { plugin: pid, id } : null;
+    renderFixtureList();
+    renderFixtureProps();
+  }
+  function renderItemLists() {
+    const box = $('#pluginLists');
+    if (!box) return;
+    const pls = itemPlugins();
+    if (!pls.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '';
+    for (const pl of pls) {
+      const g = document.createElement('div');
+      g.className = 'group';
+      g.dataset.collapse = 'pl-' + pl.id;
+      g.innerHTML = `<div class="group-head"><span></span><button class="link" data-add></button></div><div class="list"></div>
+        <div class="group-foot btn-row"><button class="btn" data-dup>Duplizieren</button><button class="btn danger" data-del>Löschen</button></div>`;
+      g.querySelector('.group-head span').textContent = pl.item.plural || pl.name;
+      const add = g.querySelector('[data-add]');
+      add.textContent = pl.item.add || `+ ${pl.item.label}`;
+      add.title = `${pl.item.label} hinzufügen (Plug-in „${pl.name}“)`;
+      add.onclick = () => addItem(pl);
+      const list = g.querySelector('.list');
+      const items = itemsOf(pl.id);
+      if (!items.length) list.innerHTML = `<div class="empty">Noch keine ${esc(pl.item.plural || 'Geräte')}.</div>`;
+      for (const it of items) {
+        const b = document.createElement('button');
+        const on = selItem && selItem.plugin === pl.id && selItem.id === it.id;
+        b.className = 'list-row' + (on ? ' active' : '');
+        b.innerHTML = '<span></span><small></small>';
+        b.firstChild.textContent = it.name;
+        b.lastChild.textContent = pl.describe ? pl.describe(it) : '';
+        b.onclick = () => selectItem(pl.id, it.id);
+        list.appendChild(b);
+      }
+      const cur = selItem && selItem.plugin === pl.id ? selectedItem() : null;
+      g.querySelector('[data-dup]').disabled = !cur;
+      g.querySelector('[data-del]').disabled = !cur;
+      g.querySelector('[data-dup]').onclick = () => duplicateItem(pl);
+      g.querySelector('[data-del]').onclick = () => deleteItem();
+      box.appendChild(g);
+    }
+    applyCollapse(box);
+  }
+  // freie Adresse hinter dem letzten Gerät
+  function nextAddress(pl) {
+    let end = 1;
+    for (const it of itemsOf(pl.id)) end = Math.max(end, it.address + (pl.channels ? pl.channels(it).length : 3));
+    return Math.min(512, end);
+  }
+  function addItem(pl) {
+    const d = E.pluginData(state, pl.id), last = d.items[d.items.length - 1], g = state.stage.grid;
+    const it = { id: E.newId(), name: `${pl.item.label} ${d.items.length + 1}`,
+      x: last ? round1(last.x + 4 * g) : round1(state.stage.w * 0.5), y: last ? last.y : round1(Math.max(g, state.stage.h * 0.08)) };
+    for (const fd of pl.fields) it[fd.key] = last && fd.key !== 'address' ? last[fd.key] : E.fieldValue(fd, undefined);
+    if ('address' in it) it.address = nextAddress(pl);
+    d.items.push(it);
+    itemsChanged();
+    selectItem(pl.id, it.id);
+  }
+  function duplicateItem(pl) {
+    const cur = selectedItem(); if (!cur) return;
+    const d = E.pluginData(state, pl.id);
+    const it = { ...cur, id: E.newId(), name: cur.name + ' Kopie', x: round1(cur.x + 2 * state.stage.grid) };
+    if ('address' in it) it.address = nextAddress(pl);
+    d.items.splice(d.items.indexOf(cur) + 1, 0, it);
+    itemsChanged();
+    selectItem(pl.id, it.id);
+  }
+  function deleteItem() {
+    const cur = selectedItem(); if (!cur) return;
+    const pid = selItem.plugin;
+    askDanger(`„${cur.name}“ löschen?`, 'Das Gerät wird entfernt. Mit ⌘Z lässt es sich zurückholen.', 'Löschen', () => {
+      const d = E.pluginData(state, pid), idx = d.items.indexOf(cur);
+      if (idx < 0) return;
+      d.items.splice(idx, 1);
+      if (identifyId === E.itemKey(pid, cur.id)) setIdentify(null, true);
+      itemsChanged();
+      const next = d.items[Math.min(idx, d.items.length - 1)];
+      selectItem(pid, next ? next.id : null);
+    });
+  }
+  // Eingabefeld für ein Feld aus der Plug-in-Beschreibung
+  function fieldHtml(fd, value, attr, extraOptions) {
+    const t = fd.title ? ` title="${esc(fd.title)}"` : '';
+    if (fd.type === 'select') {
+      const opts = [...(fd.options || []), ...(extraOptions || [])];
+      if (fd.free && value && !opts.some(([o]) => o === value)) opts.push([value, value]);
+      return `<label class="row"${t}><span>${esc(fd.label)}</span><select ${attr}>${opts.map(([o, l]) => `<option value="${esc(o)}"${o === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+    }
+    if (fd.type === 'check') return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="checkbox" class="switch" ${attr}${value ? ' checked' : ''}></label>`;
+    if (fd.type === 'number') return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="number" class="short" ${attr} min="${fd.min ?? ''}" max="${fd.max ?? ''}" step="${fd.step ?? 1}" value="${esc(value)}"></label>`;
+    return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="text" spellcheck="false" ${attr} placeholder="${esc(fd.placeholder || '')}" value="${esc(value)}"></label>`;
+  }
+  const fieldRead = (el) => (el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value);
+
+  function renderItemProps(box, pl, it) {
+    const key = E.itemKey(pl.id, it.id), on = identifyId === key;
+    const fields = pl.fields.filter((fd) => !fd.show || fd.show(it));
+    box.innerHTML = `
+      <div class="group" data-collapse="pl-item-${pl.id}">
+        <div class="group-head"><span>${esc(pl.item.label)}</span><span class="sub">${esc(pl.describe ? pl.describe(it) : '')}</span></div>
+        <div class="group-body">
+          <label class="row"><span>Name</span><input type="text" data-ik="name" value="${esc(it.name)}"></label>
+          <div class="row"><span>Position</span><div class="xy">
+            <input type="number" step="1" class="short" data-ipos="x" value="${round1(it.x)}"><small>x</small>
+            <input type="number" step="1" class="short" data-ipos="y" value="${round1(it.y)}"><small>y cm</small></div></div>
+          ${fields.map((fd) => fieldHtml(fd, it[fd.key], `data-if="${fd.key}"`)).join('')}
+          <div class="row"><span></span><div><button class="btn${on ? ' on' : ''}" id="itemIdentify" title="Nur dieses Gerät blinkt weiß, alles andere ist aus – so siehst du, ob die Adresse stimmt">Identifizieren</button></div></div>
+          <p class="note">Das Gerät nimmt die Effektfarbe an seiner Stelle auf der Bühne an – wie ein großer einzelner Pixel. Verschieben: auf der Bühne ziehen.</p>
+        </div>
+      </div>`;
+    box.querySelector('[data-ik="name"]').addEventListener('input', (e) => { it.name = e.target.value.slice(0, 60); sync(); renderItemLists(); });
+    for (const el of box.querySelectorAll('[data-ipos]')) {
+      el.addEventListener('change', () => { const v = Number(el.value); if (Number.isFinite(v)) it[el.dataset.ipos] = round1(v); itemsChanged(); });
+    }
+    for (const el of box.querySelectorAll('[data-if]')) {
+      const fd = pl.fields.find((x) => x.key === el.dataset.if);
+      el.addEventListener('change', () => {
+        it[fd.key] = E.fieldValue(fd, fieldRead(el));
+        itemsChanged(); renderItemLists(); renderFixtureProps();
+      });
+    }
+    $('#itemIdentify').onclick = () => setIdentify(on ? null : key);
+    applyCollapse(box);
+  }
+  function refreshItemFields() {
+    const it = selectedItem(); if (!it) return;
+    for (const el of document.querySelectorAll('#fixtureProps [data-ipos]')) if (document.activeElement !== el) el.value = round1(it[el.dataset.ipos]);
+  }
+
+  // Einstellungen der Plug-ins unter Ausgabe (z. B. „DMX-Spots: USB oder Art-Net“)
+  let pluginStatus = {};
+  function renderPluginOutputs() {
+    const box = $('#pluginOutputs');
+    if (!box) return;
+    const pls = E.pluginList().filter((p) => p.settings && p.settings.length);
+    const extra = serverStatus && serverStatus.plugins ? serverStatus.plugins.filter((p) => !pls.some((x) => x.id === p.id) && p.status) : [];
+    if (!pls.length && !extra.length) { box.innerHTML = ''; return; }
+    if (editingIn('#pluginOutputs') || (document.activeElement && document.activeElement.closest && document.activeElement.closest('#pluginOutputs select'))) return;
+    box.innerHTML = '';
+    for (const pl of pls) {
+      const d = E.pluginData(state, pl.id), st = pluginStatus[pl.id];
+      const g = document.createElement('div');
+      g.className = 'group'; g.dataset.collapse = 'pl-out-' + pl.id;
+      const dyn = (fd) => (fd.dynamic === 'ports' && st && Array.isArray(st.ports) ? st.ports.map((p) => [p.path, p.path.replace(/^\/dev\//, '') + (p.name ? ` (${p.name})` : '')]) : []);
+      g.innerHTML = `<div class="group-head"><span>${esc(pl.name)}</span><span class="sub">Plug-in</span></div>
+        <div class="group-body">
+          ${pl.settings.filter((fd) => !fd.show || fd.show(d.settings)).map((fd) => fieldHtml(fd, d.settings[fd.key], `data-ps="${fd.key}"`, dyn(fd))).join('')}
+          <div class="status plugin-status" data-pstatus="${pl.id}"></div>
+        </div>`;
+      for (const el of g.querySelectorAll('[data-ps]')) {
+        const fd = pl.settings.find((x) => x.key === el.dataset.ps);
+        el.addEventListener('change', () => { d.settings[fd.key] = E.fieldValue(fd, fieldRead(el)); sync(); el.blur(); renderPluginOutputs(); });
+      }
+      box.appendChild(g);
+    }
+    for (const p of extra) {
+      const g = document.createElement('div');
+      g.className = 'group';
+      g.innerHTML = `<div class="group-head"><span></span><span class="sub">Plug-in</span></div><div class="group-body"><div class="status plugin-status" data-pstatus="${esc(p.id)}"></div></div>`;
+      g.querySelector('.group-head span').textContent = p.name;
+      box.appendChild(g);
+    }
+    applyCollapse(box);
+    renderPluginStatus();
+  }
+  function renderPluginStatus() {
+    const list = (serverStatus && serverStatus.plugins) || [];
+    let rebuild = false;
+    for (const p of list) {
+      const prev = pluginStatus[p.id];
+      const ports = (x) => JSON.stringify((x && x.ports) || []);
+      if (ports(prev) !== ports(p.status)) rebuild = true;
+      pluginStatus[p.id] = p.status;
+    }
+    if (rebuild) return renderPluginOutputs();
+    for (const el of document.querySelectorAll('[data-pstatus]')) {
+      const st = pluginStatus[el.dataset.pstatus];
+      el.textContent = st ? st.text || '' : connected ? 'Plug-in nicht aktiv (Twilight neu starten?)' : 'Keine Verbindung zum Server';
+      el.className = 'status plugin-status ' + (st ? ({ ok: 'ok', wait: 'warn', error: 'err' }[st.level] || '') : '');
+    }
   }
 
   function universeLinesHtml(f) {
@@ -1911,7 +2126,9 @@
   function renderFixtureProps() {
     const box = $('#fixtureProps');
     const f = selected();
-    if (!f) { box.innerHTML = '<p class="note">Streifen anklicken, um ihn zu bearbeiten.</p>'; placeDetached(); return; }
+    const it = !f && selectedItem();
+    if (it) { renderItemProps(box, pluginDef(selItem.plugin), it); placeDetached(); return; }
+    if (!f) { box.innerHTML = `<p class="note">${itemPlugins().length ? 'Streifen oder Gerät anklicken, um es zu bearbeiten.' : 'Streifen anklicken, um ihn zu bearbeiten.'}</p>`; placeDetached(); return; }
     const on = idBase(identifyId) === f.id;
     const findPx = on ? idPixel(identifyId) : 0;
     const groupN = groupList().length;
@@ -2156,6 +2373,7 @@
 
   function select(id) {
     selectedId = id;
+    selItem = null;
     groupIds.clear();
     renderFixtureList();
     renderFixtureProps();
@@ -2260,6 +2478,7 @@
   // ---------- Ausgabe / Projekt ----------
   function renderOutput() {
     renderLimit();
+    renderPluginOutputs();
     $('#ip').value = state.output.ip;
     $('#enabled').checked = state.output.enabled;
     $('#gamma').checked = state.output.gamma;
@@ -3090,6 +3309,7 @@
     const master = E.outLevel(state); // wie an den LEDs: Master × Helligkeits-Limiter (Blackout = 0)
     for (let k = 0; k < map.pixels.length; k++) {
       const p = map.pixels[k];
+      if (p.item) continue; // Plug-in-Geräte werden unten eigens gezeichnet
       const x = sx(p.x), y = sy(p.y), rad = radii[p.f];
       if (x < -20 || y < -20 || x > view.w + 20 || y > view.h + 20) continue;
       const r = colors[k * 3] * master, g = colors[k * 3 + 1] * master, b = colors[k * 3 + 2] * master;
@@ -3139,6 +3359,7 @@
       }
     });
 
+    drawItems(colors, master);
     drawGuides();
     if (sel) drawHandles(sel);
     const findK = idPixel(identifyId);
@@ -3158,6 +3379,58 @@
       ctx.textBaseline = 'top';
       ctx.fillText('Blackout', view.w - 80, 20);
     }
+  }
+
+  // Plug-in-Geräte (z. B. Spots): runder "Scheinwerfer" in der Effektfarbe, darum ein Ring
+  const ITEM_SIZE = 9; // Radius in cm
+  const itemRadius = () => Math.max(7, Math.min(26, ITEM_SIZE * view.scale));
+  function drawItems(colors, master) {
+    if (!map.items || !map.items.length) return;
+    const rad = itemRadius(), edit = stripEdit();
+    ctx.font = '10.5px -apple-system, BlinkMacSystemFont, sans-serif';
+    for (const mi of map.items) {
+      const p = map.pixels[mi.gid], k = mi.gid * 3;
+      const x = sx(p.x), y = sy(p.y);
+      if (x < -40 || y < -40 || x > view.w + 40 || y > view.h + 40) continue;
+      const r = colors[k] * master, g = colors[k + 1] * master, b = colors[k + 2] * master;
+      const lit = Math.min(1, Math.max(r, g, b)), rest = 46 * (1 - lit);
+      const isSel = edit && selItem && selItem.plugin === mi.plugin && selItem.id === mi.id;
+      if (lit > 0.02) {
+        // weicher Lichtschein
+        const glow = ctx.createRadialGradient(x, y, rad * 0.6, x, y, rad * 2.6);
+        glow.addColorStop(0, `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${0.35 * lit})`);
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(x, y, rad * 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.fillStyle = lit < 0.004 ? '#2e2e33' : `rgb(${Math.round(rest + r * 255)},${Math.round(rest + g * 255)},${Math.round(rest * 1.1 + b * 255)})`;
+      ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      ctx.lineWidth = isSel ? 2 : 1.25;
+      ctx.strokeStyle = isSel ? accentA(1) : mi.key === hoverId ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.28)';
+      ctx.beginPath(); ctx.arc(x, y, rad + 2.5, 0, Math.PI * 2); ctx.stroke();
+      if (state.view.labels || isSel) {
+        const it = itemsOf(mi.plugin).find((i) => i.id === mi.id), pl = pluginDef(mi.plugin);
+        if (!it) continue;
+        ctx.textBaseline = 'top';
+        const label = it.name, w = ctx.measureText(label).width;
+        ctx.fillStyle = isSel ? 'rgba(255,255,255,0.9)' : 'rgba(255,255,255,0.4)';
+        ctx.fillText(label, x - w / 2, y + rad + 6);
+        const info = pl && pl.describe ? pl.describe(it).split(' · ')[0] : '';
+        if (info) {
+          const w2 = ctx.measureText(info).width;
+          ctx.fillStyle = isSel ? 'rgba(236,230,223,0.85)' : 'rgba(236,230,223,0.4)';
+          ctx.fillText(info, x - w2 / 2, y + rad + 19);
+        }
+      }
+    }
+  }
+  function hitItem(px, py) {
+    if (!map.items) return null;
+    const rad = itemRadius() + 4;
+    for (let k = map.items.length - 1; k >= 0; k--) {
+      const mi = map.items[k], p = map.pixels[mi.gid];
+      if (Math.hypot(px - sx(p.x), py - sy(p.y)) < rad) return { mode: 'item', plugin: mi.plugin, id: mi.id, key: mi.key };
+    }
+    return null;
   }
 
   // Griffe: Anfang = grüner Kreis mit Pfeil in Datenrichtung, Ende = roter Ring, Knick = weiße Raute
@@ -3238,6 +3511,8 @@
         if (Math.hypot(px - sx(sel.points[k][0]), py - sy(sel.points[k][1])) < 11) return { f: sel, mode: 'point', idx: k };
       }
     }
+    const hi = hitItem(px, py);
+    if (hi) return hi;
     let best = null;
     for (let i = state.fixtures.length - 1; i >= 0; i--) {
       const f = state.fixtures[i], thr = Math.max(10, pixelRadius(f) * 1.6 + 4);
@@ -3361,6 +3636,15 @@
       canvas.style.cursor = 'grabbing';
       return;
     }
+    if (hit.mode === 'item') {
+      // Plug-in-Gerät: auswählen und frei verschieben
+      const it = itemsOf(hit.plugin).find((i) => i.id === hit.id);
+      if (!it) return;
+      if (!selItem || selItem.id !== hit.id) selectItem(hit.plugin, hit.id);
+      drag = { mode: 'item', it, start: toWorld(px, py), orig: [it.x, it.y], moved: false };
+      canvas.style.cursor = 'grabbing';
+      return;
+    }
     // ⇧ + Klick: Streifen zur Auswahl dazunehmen (oder wieder herausnehmen, wenn nicht gezogen wird)
     let onUp = null;
     if (e.shiftKey && hit.mode === 'body') {
@@ -3381,9 +3665,9 @@
     const [px, py] = localPos(e);
     if (!drag) {
       const hit = spaceDown || !stripEdit() ? null : hitTest(px, py); // im Live-Modus lassen sich Streifen nicht verschieben
-      hoverId = hit ? hit.f.id : null;
+      hoverId = hit ? (hit.f ? hit.f.id : hit.key) : null;
       hoverHandle = hit && hit.mode === 'point' ? hit.idx : -1;
-      canvas.style.cursor = spaceDown ? 'grab' : hit ? (hit.mode === 'body' ? 'grab' : 'move') : 'default';
+      canvas.style.cursor = spaceDown ? 'grab' : hit ? (hit.mode === 'body' || hit.mode === 'item' ? 'grab' : 'move') : 'default';
       return;
     }
     if (drag.mode === 'pan') {
@@ -3397,6 +3681,16 @@
     // Erst ab ein paar Pixeln Bewegung ziehen, damit ein einfacher Klick nichts verrückt
     if (!drag.moved && Math.hypot(dx, dy) * view.scale < 3) return;
     drag.moved = true;
+    if (drag.mode === 'item') {
+      let x = drag.orig[0] + dx, y = drag.orig[1] + dy;
+      if (snapOn(e)) { const [cx, cy] = snapGroup([[x, y]], snapTargets(() => false)); x += cx; y += cy; }
+      else guides = [];
+      drag.it.x = round1(x); drag.it.y = round1(y);
+      dragBadge = { x: drag.it.x, y: drag.it.y - ITEM_SIZE * 2.2, text: `${round1(drag.it.x)} / ${round1(drag.it.y)} cm` };
+      fixturesChanged();
+      refreshItemFields();
+      return;
+    }
     const f = drag.f, o = drag.orig;
     if (drag.mode === 'point') {
       // Ein Punkt dreht nur seinen Abschnitt – die Länge bleibt gleich (Pixelabstand ist fest)
@@ -3463,7 +3757,7 @@
     if (!stripEdit()) return;
     const [px, py] = localPos(e);
     const hit = hitTest(px, py);
-    if (!hit) return;
+    if (!hit || hit.mode === 'item') return;
     if (hit.mode === 'point') E.removeKink(hit.f, hit.idx);
     else if (hit.mode === 'body') E.kinkAtSegment(hit.f, hit.seg - 1, hit.t);
     fixturesChanged();
@@ -3506,6 +3800,17 @@
     if (e.key === 'f' || e.key === 'F') { fitView(); return; }
     if (e.key === '+' || e.key === '=') { zoomAt(view.w / 2, view.h / 2, 1.25); return; }
     if (e.key === '-') { zoomAt(view.w / 2, view.h / 2, 0.8); return; }
+    const sit = stripEdit() ? selectedItem() : null;
+    if (sit) {
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteItem(); return; }
+      const st = e.shiftKey ? 1 : gridStep();
+      const mv = { ArrowLeft: [-st, 0], ArrowRight: [st, 0], ArrowUp: [0, -st], ArrowDown: [0, st] }[e.key];
+      if (!mv) return;
+      e.preventDefault();
+      sit.x = round1(sit.x + mv[0]); sit.y = round1(sit.y + mv[1]);
+      fixturesChanged(); refreshItemFields();
+      return;
+    }
     const f = stripEdit() ? selected() : null; // Streifen per Tastatur nur beim Einrichten verschieben/löschen
     if (!f) return;
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteStrip(); return; }
