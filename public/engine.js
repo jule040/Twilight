@@ -757,6 +757,34 @@
     return { pixels, starts, space, items };
   }
 
+  // ---------- LED-Vorschau ----------
+  // Aufbauten: wo die Streifen im Vorschau-Fenster liegen. place[id] = { x, y, a } (Mitte in cm, Drehung in Grad
+  // gegenüber dem Mapping). Fehlt ein Eintrag, liegt der Streifen wie im Mapping. Der Effekt läuft immer wie im Mapping.
+  function normalizePreview(p) {
+    p = p && typeof p === 'object' ? p : {};
+    const seen = new Set();
+    let layouts = (Array.isArray(p.layouts) ? p.layouts : []).filter((l) => l && typeof l === 'object').slice(0, 30).map((l, i) => {
+      const id = typeof l.id === 'string' && l.id && !seen.has(l.id) ? l.id : newId();
+      seen.add(id);
+      const place = {};
+      if (l.place && typeof l.place === 'object') {
+        for (const [k, v] of Object.entries(l.place)) {
+          if (!v || typeof v !== 'object' || k.length > 80) continue;
+          place[k] = { x: num(v.x, 0), y: num(v.y, 0), a: ((num(v.a, 0) % 360) + 360) % 360 };
+        }
+      }
+      return { id, name: String(l.name || `Aufbau ${i + 1}`).slice(0, 40), place };
+    });
+    if (!layouts.length) layouts = [{ id: newId(), name: 'Aufbau 1', place: {} }];
+    return {
+      layouts,
+      active: layouts.some((l) => l.id === p.active) ? p.active : layouts[0].id,
+      diffuse: !!p.diffuse,
+      glow: clamp(num(p.glow, 0.6)),
+      size: clamp(num(p.size, 1), 0.4, 3),
+    };
+  }
+
   // ---------- Plug-ins ----------
   // Ein Plug-in meldet sich mit registerPlugin({ id, name, item, fields, settings, normalize }) an.
   // Seine Daten liegen im Projekt unter state.plugins[id] = { items: [...], settings: {...} }.
@@ -1472,6 +1500,7 @@
       pins: Array.isArray(s.pins) ? [...new Set(s.pins.filter((k) => EFFECTS[k]))] : [], // angepinnte Effekte
       midi: normalizeMidi(s.midi),
       plugins: normalizePlugins(s.plugins), // Daten der Plug-ins (z. B. DMX-Spots)
+      preview: normalizePreview(s.preview), // LED-Vorschau: Aufbauten (nur Ansicht, ändert das Mapping nicht)
     };
   }
 
@@ -1479,7 +1508,7 @@
     POOLS, fmtParam, XFADE_MAX, XFADE_CURVE, xfadeFromPos, xfadeToPos, ORDERS, MULTS, PARAMS, EFFECTS, BLEND_MODES, Renderer, blendInto, powerOf, outLevel, WATT_PER_PIXEL, normalizeStack, buildMap, effectSpace, placeInSpace, toUniverses,
     layout, normAngle, kinkAfterPixel, moveKink, insertCable, removeCable, kinkAtSegment, removeKink, straighten, setTotalPixels, setSegmentPixels, setPitch,
     rotateFixture, reverseFixture, segLength, segName, pixelAddress, fixtureUniverses, universeUsage,
-    registerPlugin, pluginList, pluginItems, pluginData, itemKey, itemColors, fieldValue, normalizePlugins,
+    normalizePreview, registerPlugin, pluginList, pluginItems, pluginData, itemKey, itemColors, fieldValue, normalizePlugins,
     fixtureLength, getParam, paramVisible, canSync, poolPresets, quantTime, nextAutoAt, fadeTransition, applyPreset, cuePool, autoAdvance, livePatch, applyLivePatch, normalizeMappings, clockBeats, setBpm, defaultState, normalizeState, normalizeFixture, newId, DEFAULT_VIEW,
   };
 });

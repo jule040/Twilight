@@ -452,6 +452,7 @@ function handleMessage(client, text) {
   }
   if (msg.type === 'state') {
     const incoming = Engine.normalizeState(msg.state);
+    incoming.preview = state.preview; // Vorschau-Aufbauten ändert nur das Vorschau-Fenster (eigene Nachricht)
     // Hat der Server inzwischen selbst weitergeschaltet, behält er seinen neueren Live-Stand
     if (state.live && incoming.live.seq < state.live.seq) {
       Engine.applyLivePatch(incoming, Engine.livePatch(state));
@@ -462,6 +463,11 @@ function handleMessage(client, text) {
     if (identifyId && !state.fixtures.some((f) => f.id === String(identifyId).split('#')[0])) identifyId = null;
     broadcast({ type: 'state', state }, client);
     scheduleSave();
+  } else if (msg.type === 'preview') {
+    // LED-Vorschau: nur die Aufbauten übernehmen – so überschreiben sich Hauptfenster und Vorschau nie gegenseitig
+    state.preview = Engine.normalizePreview(msg.preview);
+    scheduleSave();
+    broadcast({ type: 'preview', preview: state.preview }, client);
   } else if (msg.type === 'plugin') {
     const p = plugins.find((x) => x.id === msg.id);
     if (!p) return;
@@ -695,12 +701,12 @@ const server = http.createServer((req, res) => {
       res.end(data);
     });
   }
-  if (pathname === '/index.html' && plugins.some((p) => p.hasShared)) {
-    return fs.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8', (err, html) => {
+  if ((pathname === '/index.html' || pathname === '/vorschau.html') && plugins.some((p) => p.hasShared)) {
+    return fs.readFile(path.join(PUBLIC_DIR, pathname.slice(1)), 'utf8', (err, html) => {
       if (err) { res.writeHead(404); return res.end('Nicht gefunden'); }
       const tags = plugins.filter((p) => p.hasShared).map((p) => `<script src="plugins/${p.id}/shared.js"></script>`).join('\n  ');
       res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
-      res.end(html.replace('<script src="app.js"></script>', `${tags}\n  <script src="app.js"></script>`));
+      res.end(html.replace(/<script src="(app|vorschau)\.js"><\/script>/, (m) => `${tags}\n  ${m}`));
     });
   }
   const file = path.join(PUBLIC_DIR, path.normalize(pathname));

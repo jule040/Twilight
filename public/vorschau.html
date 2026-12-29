@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Twilight – LED-Vorschau</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    body { background: #050505; }
+    .pv-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; background: var(--bar); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+    .pv-bar .title { font-weight: 600; margin-right: 6px; }
+    .pv-bar select { width: auto; max-width: 180px; height: 24px; background: var(--control); color: var(--text); border: 0; border-radius: var(--r); padding: 0 6px; font: inherit; }
+    .pv-bar label { display: flex; align-items: center; gap: 6px; color: var(--text2); }
+    .pv-bar input[type=range] { width: 90px; accent-color: var(--accent); }
+    .pv-bar .sep { width: 1px; height: 18px; background: var(--line2); }
+    .pv-bar .grow { flex: 1; }
+    .pv-bar .conn { color: var(--text3); font-size: 11px; }
+    .pv-bar .conn.off { color: var(--red); }
+    #pv { flex: 1; display: block; width: 100%; min-height: 0; cursor: default; touch-action: none; }
+    .pv-hint { position: fixed; left: 10px; bottom: 8px; color: rgba(255,255,255,0.35); font-size: 11px; pointer-events: none; }
+    .pv-btn.danger { color: var(--red); }
+  </style>
+</head>
+<body>
+  <div class="pv-bar">
+    <span class="title">LED-Vorschau</span>
+    <select id="layout" title="Aufbau wählen – jeder Aufbau merkt sich, wo die Streifen liegen"></select>
+    <button class="btn pv-btn" id="layoutNew" title="Neuen Aufbau anlegen (startet wie das Mapping)">+ Neu</button>
+    <button class="btn pv-btn" id="layoutRename">Umbenennen</button>
+    <button class="btn pv-btn danger" id="layoutDelete">Löschen</button>
+    <button class="btn pv-btn" id="layoutReset" title="Alle Streifen wieder so legen wie im Mapping">Wie Mapping</button>
+    <span class="sep"></span>
+    <label title="Streifen mit Diffusor/Profil: weiches, durchgehendes Licht statt einzelner Punkte"><input type="checkbox" class="switch" id="diffuse"> Diffusor</label>
+    <label title="Stärke des Lichtscheins">Schein <input type="range" id="glow" min="0" max="1" step="0.05"></label>
+    <label title="Größe der LEDs">Größe <input type="range" id="size" min="0.4" max="3" step="0.1"></label>
+    <span class="grow"></span>
+    <button class="btn pv-btn" id="fit" title="Alles einpassen (F)">Einpassen</button>
+    <span class="conn" id="conn">verbinde …</span>
+  </div>
+  <canvas id="pv"></canvas>
+  <div class="pv-hint">Streifen ziehen = verschieben · Ring am Ende ziehen = drehen (⇧ = 15°-Schritte) · Doppelklick = wie im Mapping · leere Fläche ziehen = Ansicht verschieben · Rad = Zoom</div>
+  <script src="engine.js"></script>
+  <script src="vorschau.js"></script>
+</body>
+</html>

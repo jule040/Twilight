@@ -109,7 +109,7 @@
   // Gemerkt wird alles außer dem, was live passiert (laufender Effekt, Pools, Tempo, Master, Blackout …).
   // Änderungen, die schnell hintereinander kommen (z. B. ein Streifen wird gezogen), zählen als ein Schritt.
   // Teile des Zustands, die sich live ständig ändern (Handy, Pools, Tempo …)
-  const LIVE_KEYS = ['master', 'blackout', 'clock', 'xfade', 'quant', 'live', 'transition', 'effect', 'effectParams', 'stacks', 'recentColors'];
+  const LIVE_KEYS = ['preview', 'master', 'blackout', 'clock', 'xfade', 'quant', 'live', 'transition', 'effect', 'effectParams', 'stacks', 'recentColors'];
   let paramsKey = '';
   const curParamsKey = () => JSON.stringify([state.effect, state.effectParams[state.effect], (state.stacks || {})[state.effect], state.live.presetId, activePreset]);
   function renderLiveParts() {
@@ -120,7 +120,7 @@
     if (curParamsKey() !== paramsKey && !editingIn('#tab-effect')) renderParams();
     if (!editingIn('#tab-pools')) renderPoolsTab();
   }
-  const UNDO_SKIP = ['effect', 'effectParams', 'live', 'clock', 'transition', 'master', 'blackout', 'quant', 'xfade', 'recentColors', 'stacks'];
+  const UNDO_SKIP = ['preview', 'effect', 'effectParams', 'live', 'clock', 'transition', 'master', 'blackout', 'quant', 'xfade', 'recentColors', 'stacks'];
   const undoSnap = () => JSON.stringify(Object.fromEntries(Object.entries(state).filter(([k]) => !UNDO_SKIP.includes(k))));
   const undo = { past: [], future: [], base: null, timer: null };
   function undoCommit() {
@@ -227,6 +227,8 @@
         alert('Die Sicherung konnte nicht geladen werden.');
       } else if (m.type === 'identify') {
         identifyId = m.id; renderFixtureProps();
+      } else if (m.type === 'preview') {
+        state.preview = m.preview; // Aufbauten aus dem Vorschau-Fenster (nur damit der eigene Stand aktuell bleibt)
       } else if (m.type === 'status') {
         serverStatus = m; renderStatus(); renderPluginStatus();
       }
@@ -2904,7 +2906,7 @@
       menuItem('MIDI lernen', { check: midi.learn === 'midi' }, () => setLearn(midi.learn === 'midi' ? false : 'midi'));
       menuItem('Tasten lernen', { check: midi.learn === 'key' }, () => setLearn(midi.learn === 'key' ? false : 'key'));
     },
-    window() { renderCtxMenu(); },
+    window() { renderCtxMenu(); menuSep(); menuItem('LED-Vorschau …', { key: 'V' }, openPreview); },
     help() {
       menuItem('Handbuch', { key: 'F1' }, () => openHandbook());
       menuItem('Erste Schritte', {}, () => openHandbook('start'));
@@ -2914,6 +2916,11 @@
       menuItem('Über Twilight', {}, aboutDialog);
     },
   };
+  // LED-Vorschau in eigenem Fenster: Streifen wie echte LEDs, frei aufstellbar (ändert das Mapping nicht)
+  function openPreview() {
+    const w = window.open('vorschau.html', 'twilight-vorschau', 'width=960,height=620');
+    if (w) w.focus();
+  }
   // Handbuch in eigenem Fenster (wird wiederverwendet, wenn es schon offen ist)
   function openHandbook(sec) {
     const w = window.open('handbuch.html' + (sec ? '#' + sec : ''), 'twilight-handbuch', 'width=1060,height=800');
@@ -2923,7 +2930,7 @@
   function shortcutsDialog() {
     const rows = [['T', 'Tap (Tempo tippen)'], ['1', 'Start – Schlag 1 setzen'], ['F', 'Vorschau einpassen'],
       ['+ / −', 'Vorschau zoomen'], ['Leertaste + Ziehen', 'Ansicht verschieben'], ['⌘Z / ⇧⌘Z', 'Rückgängig / Wiederholen'],
-      ['⌘S / ⇧⌘S', 'Speichern / Speichern unter'], ['⌘O', 'Projekt öffnen'], ['Entf', 'Streifen löschen (beim Einrichten)'], ['Esc', 'Menü, Dialog, Lern-Modus schließen'], ['⌘F', 'Clips durchsuchen'], ['F1', 'Handbuch']];
+      ['⌘S / ⇧⌘S', 'Speichern / Speichern unter'], ['⌘O', 'Projekt öffnen'], ['Entf', 'Streifen löschen (beim Einrichten)'], ['Esc', 'Menü, Dialog, Lern-Modus schließen'], ['⌘F', 'Clips durchsuchen'], ['V', 'LED-Vorschau öffnen'], ['F1', 'Handbuch']];
     const own = state.midi.mappings.filter((m) => isKeyMsg(m.msg));
     const ownRows = own.map((m) => [msgLabel(m.msg), esc(targetLabel(m.target))]);
     dialog('Tastenkürzel', `<table class="keys">${rows.map(([k, t]) => `<tr><td><kbd>${k}</kbd></td><td>${t}</td></tr>`).join('')}</table>`
@@ -3798,6 +3805,7 @@
     if (E.POOLS && (e.key === 'n' || e.key === 'N' || e.key === 'PageDown')) { if (!e.repeat) cueStep(1); return; }
     if (E.POOLS && (e.key === 'b' || e.key === 'B' || e.key === 'PageUp')) { if (!e.repeat) cueStep(-1); return; }
     if (e.key === 'f' || e.key === 'F') { fitView(); return; }
+    if ((e.key === 'v' || e.key === 'V') && !e.altKey) { openPreview(); return; }
     if (e.key === '+' || e.key === '=') { zoomAt(view.w / 2, view.h / 2, 1.25); return; }
     if (e.key === '-') { zoomAt(view.w / 2, view.h / 2, 0.8); return; }
     const sit = stripEdit() ? selectedItem() : null;
