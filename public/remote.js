@@ -124,7 +124,7 @@
     $('#xfadeRow').classList.toggle('hidden', !canEdit);
     xfade.show(state.xfade || 0);
     renderAdjust();
-    $('#bpm').textContent = Math.round(state.clock.bpm);
+    if (document.activeElement !== $('#bpm')) $('#bpm').value = Math.round(state.clock.bpm);
   }
   function buildTiles() {
     thumbs = [];
@@ -360,6 +360,17 @@
   const hit = (sel) => { const b = $(sel); b.classList.add('hit'); setTimeout(() => b.classList.remove('hit'), 120); };
   $('#tap').addEventListener('pointerdown', (e) => { e.preventDefault(); cmd('tap'); hit('#tap'); });
   $('#start').addEventListener('pointerdown', (e) => { e.preventDefault(); cmd('start'); hit('#start'); });
+  // BPM eintippen (Antippen öffnet die Zifferntastatur) und halbieren/verdoppeln
+  const bpmIn = $('#bpm');
+  bpmIn.addEventListener('focus', () => bpmIn.select());
+  bpmIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') bpmIn.blur(); });
+  bpmIn.addEventListener('blur', () => {
+    const v = parseInt(bpmIn.value, 10);
+    if (v >= 20 && v <= 300) cmd('bpm', { value: v });
+    if (state) bpmIn.value = Math.round(v >= 20 && v <= 300 ? v : state.clock.bpm);
+  });
+  $('#bpmHalf').addEventListener('pointerdown', (e) => { e.preventDefault(); cmd('bpmScale', { factor: 0.5 }); hit('#bpmHalf'); });
+  $('#bpmDouble').addEventListener('pointerdown', (e) => { e.preventDefault(); cmd('bpmScale', { factor: 2 }); hit('#bpmDouble'); });
   $('#prev').onclick = () => cmd('prev');
   $('#next').onclick = () => cmd('next');
   $('#stop').onclick = () => cmd('stop');

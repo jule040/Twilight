@@ -80,7 +80,9 @@
     /* Tempo */
     .tempo { display: flex; gap: 8px; margin-top: 12px; }
     .tempo .bpm { flex: 1.2; height: 56px; border-radius: 12px; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; }
-    .tempo .bpm b { font-size: 22px; font-variant-numeric: tabular-nums; }
+    .tempo .bpm input { width: 100%; background: none; border: 0; padding: 0; color: var(--text); font: inherit; font-size: 22px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; outline: none; }
+    .tempo .bpm:focus-within { box-shadow: inset 0 0 0 2px var(--orange); }
+    .tempo button.half { flex: .7; font-size: 15px; }
     .tempo .bpm small { color: var(--text3); font-size: 11px; letter-spacing: .08em; }
     .tempo button { flex: 1; height: 56px; border-radius: 12px; background: var(--well); font-weight: 700; letter-spacing: .06em; }
     .tempo button.hit { background: #4a4a50; }
@@ -194,7 +196,9 @@
       <div class="row"><span class="label">Helligkeit</span><div class="slider" id="master"><div class="fill"></div><span>100 %</span></div></div>
       <div class="row hidden" id="xfadeRow"><span class="label">Überblenden</span><div class="slider fx" id="xfade"><div class="fill"></div><span>aus</span></div></div>
       <div class="tempo">
-        <div class="bpm"><b id="bpm">120</b><small>BPM</small></div>
+        <button id="bpmHalf" class="half" aria-label="Tempo halbieren">÷2</button>
+        <label class="bpm"><input id="bpm" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" value="120" aria-label="BPM eintippen" enterkeyhint="done"><small>BPM</small></label>
+        <button id="bpmDouble" class="half" aria-label="Tempo verdoppeln">×2</button>
         <button id="tap">TAP</button>
         <button id="start">START</button>
       </div>

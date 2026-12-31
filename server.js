@@ -140,6 +140,8 @@ function handleRemote(client, msg) {
       Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, 60000 / avg))), now); // BPM ganzzahlig
       break;
     }
+    case 'bpm': { const v = Number(msg.value); if (!Number.isFinite(v) || v <= 0) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, v))), now); break; }
+    case 'bpmScale': { const f = msg.factor === 2 ? 2 : msg.factor === 0.5 ? 0.5 : 0; if (!f) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, state.clock.bpm * f))), now); break; }
     case 'start': state.clock.anchor = now; state.clock.downbeat = (state.clock.downbeat || 0) + 1; break;
     // ab hier: Effekt anpassen (nur wenn am Computer erlaubt)
     case 'xfade': if (!config.remote.edit) return; state.xfade = Math.max(0, Math.min(Engine.XFADE_MAX, Math.round((Number(msg.value) || 0) * 10) / 10)); break;
