@@ -97,9 +97,11 @@ module.exports = function (api) {
     const running = clips.filter((c) => holds[c.id] !== undefined).sort((a, b) => holds[a.id] - holds[b.id]);
     const sc = running.filter((c) => c.kind === 'strobe').pop();
     const strobe = sc ? { hz: def.clipHz(sc, bpm), color: sc.color, level: sc.level, whiteBar: sc.whiteBar, pulse: sc.pulse } : null;
-    const fogHeld = running.some((c) => c.kind === 'fog');
+    const fogHeld = running.some((c) => c.kind === 'fog' && c.fog !== false);
+    const fc = running.filter((c) => c.kind === 'fog').pop(); // Farbe: zuletzt gedrückter Nebel-Clip
+    const fogLight = fc ? { light: fc.light || 'off', color: fc.color, level: fc.level ?? 1 } : null;
     for (const it of items) {
-      const vals = def.deviceValues(it, it.rgb, { strobe, fog: def.kindOf(it) === 'fog' && fogAllowed(it, fogHeld, now), level });
+      const vals = def.deviceValues(it, it.rgb, { strobe, fogLight, fog: def.kindOf(it) === 'fog' && fogAllowed(it, fogHeld, now), level });
       if (vals) vals.forEach((v, k) => { const i = it.address - 1 + k; if (i >= 0 && i < 512) buf[i] = v; });
       else def.writeChannels(buf, it, it.rgb);
       const n = def.channels(it).length;

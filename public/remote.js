@@ -140,8 +140,8 @@
       const k = pl.id + ':' + c.id, toggle = c.mode === 'toggle';
       const b = document.createElement('button');
       b.dataset.k = k;
-      b.style.setProperty('--c', c.kind === 'strobe' ? c.color : '#c8ccd8');
-      b.innerHTML = `<b>${esc(c.name)}</b><small>${c.kind === 'strobe' ? 'Strobo' : 'Nebel'} · ${toggle ? 'an / aus' : 'halten'}</small>`;
+      b.style.setProperty('--c', c.kind === 'strobe' || c.light === 'color' ? c.color : '#c8ccd8');
+      b.innerHTML = `<b>${esc(c.name)}</b><small>${c.kind === 'strobe' ? 'Strobo' : c.fog === false ? 'Nebel-Licht' : 'Nebel'} · ${toggle ? 'an / aus' : 'halten'}</small>`;
       b.classList.toggle('on', plugHolds.has(k));
       b.addEventListener('pointerdown', (e) => {
         e.preventDefault();

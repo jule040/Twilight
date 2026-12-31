@@ -48,7 +48,8 @@ Unter **Gerät** gibt es neben „RGB-Spot“ feste Geräte. Beim Strobo wählst
 Gesteuert werden sie mit **DMX-Clips**: im Fenster **Clips → DMX**.
 
 - **＋ Strobo** legt einen Strobo-Clip an. Einstellbar: Tempo (frei in Hz oder im BPM-Takt: 1/4, 1/8, 1/16, 1/32), Helligkeit, Farbe, weißer Balken, Blitzlänge.
-- **＋ Nebel** legt einen Nebel-Clip an.
+- **＋ Nebel** legt einen Nebel-Clip an. Einstellbar: Nebel an/aus (aus = nur Licht), Licht (aus, feste Farbe oder Effektfarbe), Farbe und Helligkeit der LEDs.
+- **Sonst: Effektfarbe** am Strobo- oder Nebel-Gerät: Ohne laufenden Clip leuchten die LEDs wie ein Spot in der Effektfarbe.
 - **Auslösen:** „Gedrückt halten (Flash)“ oder „Klick: an / aus“.
 - Klick auf einen Clip zeigt rechts daneben seine Einstellungen. Das Zahnrad öffnet sie, ohne den Clip auszulösen.
 - Strobo-Clips gelten für alle Strobos. Laufen mehrere, gilt der zuletzt gedrückte.

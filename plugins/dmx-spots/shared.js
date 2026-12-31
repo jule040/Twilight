@@ -67,6 +67,7 @@
     return v;
   }
   function hexRgb(hex) { const n = parseInt(String(hex || '#ffffff').slice(1), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  const dmx10 = (x) => (x < 1 ? 0 : Math.round(10 + Math.min(255, x) / 255 * 245));
   function rgbw([r, g, b]) { const w = Math.min(r, g, b); return [r - w, g - w, b - w, w]; }
 
   // Blitze pro Sekunde eines Strobo-Clips: frei oder im Takt (BPM)
@@ -98,9 +99,14 @@
     }
     if (kind === 'fog') {
       // NSF-100: 1 Nebel (ab 10 an) · 2–4 LEDs R G B · 5 Farbmischung · 6 Farbwechsel · 7 Strobe · 8 Masterdimmer
-      const v = new Array(8).fill(0);
+      // Bei den LED-Kanälen ist 0…9 = aus, 10…255 = 1…100 % – daher die Umrechnung mit dmx10().
+      const v = new Array(8).fill(0), lt = ctx.fogLight;
       if (ctx.fog) v[0] = 255;
-      if (item.identify) { v[1] = v[2] = v[3] = 255; v[7] = 255; } // Identifizieren: nur die LEDs, nie Nebel
+      let col = null, L = 0;
+      if (item.identify) { col = [255, 255, 255]; L = 1; } // Identifizieren: nur die LEDs, nie Nebel
+      else if (lt && lt.light !== 'off') { col = lt.light === 'effect' ? rgb : hexRgb(lt.color); L = lt.light === 'effect' ? lt.level : ctx.level * lt.level; }
+      else if (item.idle === 'effect') { col = rgb; L = 1; } // Effektfarbe enthält Master und Blackout schon
+      if (col && L > 0 && Math.max(...col) > 0) { v[1] = dmx10(col[0]); v[2] = dmx10(col[1]); v[3] = dmx10(col[2]); v[7] = dmx10(255 * L); }
       return v;
     }
     return null;
@@ -146,7 +152,7 @@
         title: 'Ein Buchstabe pro Kanal: R G B W = Farben, D = Dimmer (voll), S = Strobe (aus), F = immer voll, 0 = aus',
         show: (it) => kindOf(it) === 'spot' && it.layout === 'custom' },
       { key: 'idle', label: 'Sonst', type: 'select', default: 'off', options: [['off', 'Aus'], ['effect', 'Effektfarbe (wie ein Spot)']],
-        title: 'Was das Strobo zeigt, solange kein Strobo-Clip läuft', show: (it) => kindOf(it) === 'strobe' },
+        title: 'Was die LEDs zeigen, solange kein Clip läuft', show: (it) => kindOf(it) !== 'spot' },
       { key: 'maxFog', label: 'Max. Sekunden', type: 'number', min: 1, max: 120, default: 15, unit: 's',
         title: 'Sicherheit: länger nebelt es am Stück nicht, auch wenn ein Clip hängt. Danach einmal loslassen und neu drücken',
         show: (it) => kindOf(it) === 'fog' },
@@ -168,6 +174,11 @@
           { key: 'mode', label: 'Auslösen', type: 'select', default: 'hold', options: [['hold', 'Gedrückt halten (Flash)'], ['toggle', 'Klick: an / aus']] },
         ] },
         { kind: 'fog', label: 'Nebel', fields: [
+          { key: 'fog', label: 'Nebel', type: 'check', default: true, title: 'Aus = der Clip schaltet nur die LEDs der Nebelmaschine (kein Nebel)' },
+          { key: 'light', label: 'Licht', type: 'select', default: 'color', options: [['off', 'Aus'], ['color', 'Feste Farbe'], ['effect', 'Effektfarbe']],
+            title: 'Die LEDs der Nebelmaschine färben den Nebel ein' },
+          { key: 'color', label: 'Farbe', type: 'color', default: '#8040ff', show: (c) => c.light === 'color' },
+          { key: 'level', label: 'Helligkeit', type: 'range', min: 0, max: 1, step: 0.01, default: 1, unit: '%', show: (c) => c.light !== 'off' },
           { key: 'mode', label: 'Auslösen', type: 'select', default: 'hold', options: [['hold', 'Gedrückt halten (Flash)'], ['toggle', 'Klick: an / aus']] },
         ] },
       ],
@@ -191,7 +202,7 @@
     channels, writeChannels, deviceValues, kindOf, clipHz,
     itemNote: (it) => ({
       strobe: (modelOf(it) === 'sonic' ? 'Am SonicStrobe unter „XXCH“ den Modus „13CH“ und unter „Addr“ die Adresse einstellen.' : 'Am NerveStrobe „DMX Mode“ auf „12CH“ stellen.') + ' Blitzen lässt du es mit Strobo-Clips (Fenster Clips → DMX) – dort stellst du Tempo, Helligkeit und Farbe ein.',
-      fog: 'An der Nebelmaschine unter „Addr“ dieselbe Adresse einstellen. Nebeln lässt du sie mit einem Nebel-Clip (Fenster Clips → DMX). Nach dem Einschalten heizt sie einige Minuten auf („HEAT“) – so lange kommt kein Nebel.',
+      fog: 'An der Nebelmaschine unter „Addr“ dieselbe Adresse einstellen. Nebeln (und die LEDs färben) lässt du sie mit einem Nebel-Clip (Fenster Clips → DMX). Nach dem Einschalten heizt sie einige Minuten auf („HEAT“) – so lange kommt kein Nebel.',
     })[kindOf(it)] || 'Das Gerät nimmt die Effektfarbe an seiner Stelle auf der Bühne an – wie ein großer einzelner Pixel. Verschieben: auf der Bühne ziehen.',
     // kurze Info in der Liste, z. B. "A001 · 4 Kan."
     describe: (it) => `A${String(it.address).padStart(3, '0')} · ${({ strobe: modelOf(it) === 'sonic' ? 'SonicStrobe' : 'NerveStrobe', fog: 'Nebel' })[kindOf(it)] || channels(it).length + ' Kan.'}`,

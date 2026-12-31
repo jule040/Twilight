@@ -2162,10 +2162,11 @@
       const hz = pl.clipHz ? pl.clipHz(clip, state.clock.bpm) : 10;
       return `<div class="dmx-prev strobe" style="--c:${clip.color};--o:${Math.max(0.15, clip.level)};--t:${(1 / hz).toFixed(3)}s"></div>`;
     }
-    return '<div class="dmx-prev fog"></div>';
+    const tint = clip.light === 'color' ? clip.color : clip.light === 'effect' ? '#9aa0b4' : '#dce1eb';
+    return `<div class="dmx-prev fog${clip.fog === false ? ' light-only' : ''}" style="--c:${tint};--o:${clip.light === 'off' ? 0.55 : Math.max(0.3, clip.level)}"></div>`;
   }
   function dmxSub(pl, clip) {
-    if (clip.kind !== 'strobe') return clip.mode === 'toggle' ? 'an / aus' : 'halten';
+    if (clip.kind !== 'strobe') return `${clip.fog === false ? 'nur Licht' : 'Nebel'}${clip.light === 'effect' ? ' · Effektfarbe' : clip.light === 'color' && clip.fog !== false ? ' + Farbe' : ''}`;
     const t = clip.sync === 'free' ? `${String(clip.hz).replace('.', ',')} Hz` : ({ 1: '1/4', 2: '1/8', 4: '1/16', 8: '1/32' })[clip.sync];
     return `${t} · ${Math.round(clip.level * 100)} %`;
   }
