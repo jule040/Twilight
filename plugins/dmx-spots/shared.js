@@ -25,11 +25,14 @@
   // Gerätetypen. Strobo und Nebel haben eine feste Belegung laut Handbuch.
   const KINDS = [
     ['spot', 'RGB-Spot'],
-    ['strobe', 'Strobo (NerveStrobe HP)'],
+    ['strobe', 'Strobo'],
     ['fog', 'Nebel (NSF-100)'],
   ];
   const kindOf = (it) => (it.kind === 'strobe' || it.kind === 'fog' ? it.kind : 'spot');
-  const SIZE = { strobe: 12, fog: 8 };
+  // Strobo-Modelle (Varytec Colors). Die Strobo-Clips steuern alle Strobos, egal welches Modell.
+  const MODELS = [['nerve', 'NerveStrobe HP (12CH)'], ['sonic', 'SonicStrobe (13CH)']];
+  const modelOf = (it) => (it.model === 'sonic' ? 'sonic' : 'nerve');
+  const sizeOf = (it) => (kindOf(it) === 'fog' ? 8 : modelOf(it) === 'sonic' ? 13 : 12);
 
   // NerveStrobe HP im 12-Kanal-Modus:
   //   1 Weiß-Balken Dimmer · 2 Weiß-Balken Strobe · 3 Blitzdauer · 4 Wash Dimmer · 5 Wash Strobe
@@ -37,6 +40,25 @@
   // Strobe-Kanal: 128…250 = 1…20 Hz, 0…5 = dauerhaft an
   const hzValue = (hz) => Math.round(128 + (Math.min(20, Math.max(1, hz)) - 1) / 19 * 122);
   const PULSE = { short: 12, mid: 45, long: 110 }; // Blitzdauer (Kanal 3: 7 ms … 650 ms)
+
+  // SonicStrobe im 13-Kanal-Modus:
+  //   1 Strobe-LED (weiß) Intensität · 2 Strobe-LED Strobe · 3 Blitzdauer · 4 Effekt-LED Intensität · 5 Effekt-LED Strobe
+  //   6–8 Effekt-LED R G B · 9 Programme (0 = aus) · 10 Programm-Tempo · 11 Mischfarben · 12 Hintergrund · 13 Richtung
+  // Strobe-Kanal: 0…8 = kein Strobe (dauerhaft), 9…255 = langsam → schnell (bis 20 Hz). Das Handbuch nennt keine
+  // Hz-Werte – die Umrechnung ist daher gleichmäßig verteilt angenommen.
+  const sonicHz = (hz) => Math.round(9 + (Math.min(20, Math.max(1, hz)) - 1) / 19 * 246);
+  const SONIC_PULSE = { short: 20, mid: 80, long: 170 };
+  function sonicValues(item, rgb, st, L) {
+    const v = new Array(13).fill(0);
+    if (st && L > 0) {
+      const [r, g, b] = hexRgb(st.color), sv = sonicHz(st.hz);
+      v[0] = st.whiteBar ? Math.round(255 * L) : 0; v[1] = sv; v[2] = SONIC_PULSE[st.pulse] ?? SONIC_PULSE.mid;
+      v[3] = Math.round(255 * L); v[4] = sv; v[5] = r; v[6] = g; v[7] = b;
+    } else if (item.identify || item.idle === 'effect') {
+      v[3] = 255; v[5] = rgb[0]; v[6] = rgb[1]; v[7] = rgb[2]; // Effekt-LEDs leuchten dauerhaft
+    }
+    return v;
+  }
   function hexRgb(hex) { const n = parseInt(String(hex || '#ffffff').slice(1), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function rgbw([r, g, b]) { const w = Math.min(r, g, b); return [r - w, g - w, b - w, w]; }
 
@@ -50,8 +72,10 @@
   function deviceValues(item, rgb, ctx) {
     const kind = kindOf(item);
     if (kind === 'strobe') {
-      const v = new Array(12).fill(0), st = ctx.strobe;
+      const st = ctx.strobe;
       const L = st ? ctx.level * st.level : 0;
+      if (modelOf(item) === 'sonic') return sonicValues(item, rgb, st, L);
+      const v = new Array(12).fill(0);
       if (st && L > 0) {
         const [r, g, b, w] = rgbw(hexRgb(st.color));
         const sv = hzValue(st.hz);
@@ -78,7 +102,7 @@
   // Belegung als Liste von Kanälen, z. B. ['D','R','G','B']
   function channels(item) {
     const kind = kindOf(item);
-    if (kind !== 'spot') return new Array(SIZE[kind]).fill('0');
+    if (kind !== 'spot') return new Array(sizeOf(item)).fill('0');
     const text = item.layout === 'custom' ? item.custom : item.layout;
     const list = String(text || '').toUpperCase().split(/[\s,;]+/).filter(Boolean)
       .map((c) => (/^[RGBWDSF0]$/.test(c) ? c : '0'));
@@ -107,6 +131,8 @@
     fields: [
       { key: 'kind', label: 'Gerät', type: 'select', options: KINDS, default: 'spot',
         title: 'RGB-Spot: nimmt die Effektfarbe an. Strobo und Nebel: werden mit DMX-Clips gesteuert (Fenster Clips → DMX)' },
+      { key: 'model', label: 'Modell', type: 'select', options: MODELS, default: 'nerve',
+        title: 'Varytec Colors NerveStrobe HP oder SonicStrobe – am Gerät den passenden DMX-Modus einstellen', show: (it) => kindOf(it) === 'strobe' },
       { key: 'address', label: 'DMX-Adresse', type: 'number', min: 1, max: 512, default: 1, title: 'Startadresse, wie am Spot eingestellt (z. B. „A001“ oder „d001“)' },
       { key: 'layout', label: 'Kanäle', type: 'select', options: LAYOUTS, default: 'R G B', title: 'DMX-Modus des Spots – steht im Handbuch (z. B. „3CH“ oder „7CH“)', show: (it) => kindOf(it) === 'spot' },
       { key: 'custom', label: 'Belegung', type: 'text', default: 'D R G B S 0 0', placeholder: 'z. B. D R G B S 0 0',
@@ -129,7 +155,7 @@
           { key: 'hz', label: 'Blitze/s', type: 'range', min: 1, max: 20, step: 0.5, default: 10, unit: 'Hz', show: (c) => c.sync === 'free' },
           { key: 'level', label: 'Helligkeit', type: 'range', min: 0, max: 1, step: 0.01, default: 1, unit: '%' },
           { key: 'color', label: 'Farbe', type: 'color', default: '#ffffff' },
-          { key: 'whiteBar', label: 'Weißer Balken', type: 'check', default: true, title: 'Der helle weiße Blitzbalken in der Mitte blitzt mit' },
+          { key: 'whiteBar', label: 'Weiße LEDs', type: 'check', default: true, title: 'Die hellen weißen Strobe-LEDs blitzen mit (NerveStrobe: Mittelbalken)' },
           { key: 'pulse', label: 'Blitzlänge', type: 'select', default: 'mid', options: [['short', 'Kurz'], ['mid', 'Mittel'], ['long', 'Lang']] },
           { key: 'mode', label: 'Auslösen', type: 'select', default: 'hold', options: [['hold', 'Gedrückt halten (Flash)'], ['toggle', 'Klick: an / aus']] },
         ] },
@@ -156,10 +182,10 @@
     },
     channels, writeChannels, deviceValues, kindOf, clipHz,
     itemNote: (it) => ({
-      strobe: 'Am Strobo „DMX Mode“ auf „12CH“ stellen. Blitzen lässt du es mit Strobo-Clips (Fenster Clips → DMX) – dort stellst du Tempo, Helligkeit und Farbe ein.',
+      strobe: (modelOf(it) === 'sonic' ? 'Am SonicStrobe unter „XXCH“ den Modus „13CH“ und unter „Addr“ die Adresse einstellen.' : 'Am NerveStrobe „DMX Mode“ auf „12CH“ stellen.') + ' Blitzen lässt du es mit Strobo-Clips (Fenster Clips → DMX) – dort stellst du Tempo, Helligkeit und Farbe ein.',
       fog: 'An der Nebelmaschine unter „Addr“ dieselbe Adresse einstellen. Nebeln lässt du sie mit einem Nebel-Clip (Fenster Clips → DMX). Nach dem Einschalten heizt sie einige Minuten auf („HEAT“) – so lange kommt kein Nebel.',
     })[kindOf(it)] || 'Das Gerät nimmt die Effektfarbe an seiner Stelle auf der Bühne an – wie ein großer einzelner Pixel. Verschieben: auf der Bühne ziehen.',
     // kurze Info in der Liste, z. B. "A001 · 4 Kan."
-    describe: (it) => `A${String(it.address).padStart(3, '0')} · ${({ strobe: 'Strobo', fog: 'Nebel' })[kindOf(it)] || channels(it).length + ' Kan.'}`,
+    describe: (it) => `A${String(it.address).padStart(3, '0')} · ${({ strobe: modelOf(it) === 'sonic' ? 'SonicStrobe' : 'NerveStrobe', fog: 'Nebel' })[kindOf(it)] || channels(it).length + ' Kan.'}`,
   });
 });

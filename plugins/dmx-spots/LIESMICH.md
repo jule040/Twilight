@@ -37,11 +37,12 @@ Beispiel 7-Kanal-Spot: `D R G B S 0 0`
 
 ## Strobo und Nebel
 
-Unter **Gerät** gibt es neben „RGB-Spot“ zwei feste Geräte:
+Unter **Gerät** gibt es neben „RGB-Spot“ feste Geräte. Beim Strobo wählst du unter **Modell**, welches es ist:
 
 | Gerät | Am Gerät einstellen | Kanäle |
 |---|---|---|
 | **Strobo (Varytec Colors NerveStrobe HP)** | „DMX Mode“ → **12CH**, „DMX Address“ | 12 |
+| **Strobo (Varytec Colors SonicStrobe)** | „XXCH“ → **13CH**, „Addr“ | 13 |
 | **Nebel (Eurolite NSF-100)** | „Addr“ | 8 |
 
 Gesteuert werden sie mit **DMX-Clips**: im Fenster **Clips → DMX**.
