@@ -35,6 +35,29 @@ Twilight/
 
 Beispiel 7-Kanal-Spot: `D R G B S 0 0`
 
+## Strobo und Nebel
+
+Unter **Gerät** gibt es neben „RGB-Spot“ zwei feste Geräte:
+
+| Gerät | Am Gerät einstellen | Kanäle |
+|---|---|---|
+| **Strobo (Varytec Colors NerveStrobe HP)** | „DMX Mode“ → **12CH**, „DMX Address“ | 12 |
+| **Nebel (Eurolite NSF-100)** | „Addr“ | 8 |
+
+Sobald ein Strobo bzw. eine Nebelmaschine angelegt ist, erscheinen oben in der Leiste und auf dem Handy:
+
+- **STROBO:** Blitzt, solange der Knopf gedrückt ist. Daneben Tempo (1–20 Hz) und Farbe.
+- **NEBEL:** Nebelt, solange der Knopf gedrückt ist. **Max. Sekunden** begrenzt den Nebel am Stück (Sicherheit). Danach einmal loslassen und neu drücken.
+
+Beide Knöpfe lassen sich über **Steuerung → MIDI lernen / Tasten lernen** auf ein Pad oder eine Taste legen. Das Tempo kann auf einen Drehregler.
+
+**Sicherheit:**
+- Gibt der Computer oder das Handy keine Rückmeldung mehr (Verbindung weg, Fenster zu), gehen Strobo und Nebel nach weniger als 1 Sekunde von selbst aus.
+- Mit „Senden“ aus oder beim Beenden von Twilight sind alle DMX-Geräte aus.
+- Blackout macht das Strobo dunkel.
+
+Die Nebelmaschine heizt nach dem Einschalten einige Minuten auf („HEAT“). So lange kommt kein Nebel.
+
 ## USB (Enttec Open DMX USB)
 
 - Das Interface einstecken. Twilight findet es automatisch.

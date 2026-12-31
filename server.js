@@ -77,12 +77,44 @@ function loadPlugins() {
   }
 }
 // Geräte eines Plug-ins mit ihren Ausgabefarben (0–255)
+// Gedrückt gehaltene Knöpfe der Plug-ins (z. B. Strobo, Nebel). Nur im Speicher, nie im Projekt.
+// Solange ein Knopf gedrückt ist, meldet ihn die Seite alle 0,3 s erneut. Bleibt die Meldung aus
+// (Knopf losgelassen, Handy weg, Verbindung tot), ist er nach spätestens 0,8 s von selbst aus.
+const HOLD_TIMEOUT = 800;
+const pluginHolds = new Map(); // "id:key" -> Ablaufzeit
+function setPluginHold(id, key, on) {
+  const def = Engine.pluginList().find((d) => d.id === id);
+  if (!def || !(def.controls || []).some((c) => c.key === key && c.type === 'hold')) return;
+  const k = id + ':' + key;
+  if (on) pluginHolds.set(k, Date.now() + HOLD_TIMEOUT); else pluginHolds.delete(k);
+}
+function activeHolds(id) {
+  const out = {}, now = Date.now();
+  for (const [k, until] of pluginHolds) {
+    if (until < now) { pluginHolds.delete(k); continue; }
+    if (k.startsWith(id + ':')) out[k.slice(id.length + 1)] = true;
+  }
+  return out;
+}
+// Wert eines Plug-in-Reglers (z. B. Strobo-Tempo, Farbe) setzen – vom Handy
+function setPluginControl(id, key, value) {
+  const def = Engine.pluginList().find((d) => d.id === id);
+  const fd = def && (def.controls || []).find((c) => c.key === key && c.type !== 'hold');
+  if (!fd) return false;
+  Engine.pluginData(state, id).settings[key] = Engine.fieldValue(fd, value);
+  return true;
+}
 function pluginFrameData(p, cols) {
   const data = state.plugins && state.plugins[p.id];
-  const rgb = new Map((cols[p.id] || []).map((c) => [c.id, c.rgb]));
+  // „Senden“ aus: alle Plug-in-Geräte dunkel und kein Strobo/Nebel – sonst bliebe das letzte DMX-Bild stehen
+  const on = state.output.enabled;
+  const rgb = new Map(on ? (cols[p.id] || []).map((c) => [c.id, c.rgb]) : []);
   return {
-    items: ((data && data.items) || []).map((it) => ({ ...it, rgb: rgb.get(it.id) || [0, 0, 0] })),
+    items: ((data && data.items) || []).map((it) => ({ ...it, rgb: rgb.get(it.id) || [0, 0, 0], identify: identifyId === Engine.itemKey(p.id, it.id) })),
     settings: (data && data.settings) || {},
+    holds: on ? activeHolds(p.id) : {},
+    level: on ? Engine.outLevel(state) : 0, // Master × Limiter, 0 bei Blackout
+    identifying: !!identifyId,
   };
 }
 let pluginCols = {};
@@ -142,6 +174,8 @@ function handleRemote(client, msg) {
     }
     case 'bpm': { const v = Number(msg.value); if (!Number.isFinite(v) || v <= 0) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, v))), now); break; }
     case 'bpmScale': { const f = msg.factor === 2 ? 2 : msg.factor === 0.5 ? 0.5 : 0; if (!f) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, state.clock.bpm * f))), now); break; }
+    case 'pluginHold': setPluginHold(String(msg.id), String(msg.key), !!msg.on); return; // Strobo/Nebel: kein neuer Zustand nötig
+    case 'pluginSet': if (!setPluginControl(String(msg.id), String(msg.key), msg.value)) return; break;
     case 'start': state.clock.anchor = now; state.clock.downbeat = (state.clock.downbeat || 0) + 1; break;
     // ab hier: Effekt anpassen (nur wenn am Computer erlaubt)
     case 'xfade': if (!config.remote.edit) return; state.xfade = Math.max(0, Math.min(Engine.XFADE_MAX, Math.round((Number(msg.value) || 0) * 10) / 10)); break;
@@ -401,7 +435,7 @@ function tick() {
     scheduleSave();
   }
   const colors = renderer.stepFlash(state, map, dt, identifyId, now, flash);
-  if (state.output.enabled) pluginFrame(colors);
+  pluginFrame(colors);
   if (state.output.enabled && (state.fixtures.length || map.items.length)) sendFrame(colors);
   // genauer Takt: feste Zeitpunkte statt "immer X ms warten" – so summieren sich Verzögerungen nicht auf
   const ms = Number(process.hrtime.bigint()) / 1e6;
@@ -464,6 +498,8 @@ function handleMessage(client, text) {
     if (identifyId && !state.fixtures.some((f) => f.id === String(identifyId).split('#')[0])) identifyId = null;
     broadcast({ type: 'state', state }, client);
     scheduleSave();
+  } else if (msg.type === 'pluginHold') {
+    setPluginHold(String(msg.id), String(msg.key), !!msg.on);
   } else if (msg.type === 'plugin') {
     const p = plugins.find((x) => x.id === msg.id);
     if (!p) return;
@@ -676,7 +712,7 @@ const server = http.createServer((req, res) => {
         + '<h2>Twilight</h2><p>Die Handy-Fernbedienung ist ausgeschaltet.</p><p>Am Computer im Menü Ausgabe → „Handy-Fernbedienung“ einschalten und einen PIN festlegen.</p>');
     }
     if (pathname === '/' || pathname === '/remote') pathname = '/remote.html';
-    if (!['/remote.html', '/remote.js', '/engine.js', '/remote-icon.png'].includes(pathname)) { res.writeHead(403); return res.end(); }
+    if (!['/remote.html', '/remote.js', '/engine.js', '/remote-icon.png'].includes(pathname) && !/^\/plugins\/[a-z0-9-]{1,40}\/shared\.js$/.test(pathname)) { res.writeHead(403); return res.end(); }
   }
   // Twilight-Fenster wird geschlossen (sendBeacon aus dem Browser): gleich prüfen, ob noch eines offen ist, sonst beenden
   if (pathname === '/api/bye' && req.method === 'POST') {
@@ -697,12 +733,13 @@ const server = http.createServer((req, res) => {
       res.end(data);
     });
   }
-  if (pathname === '/index.html' && plugins.some((p) => p.hasShared)) {
-    return fs.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8', (err, html) => {
+  if ((pathname === '/index.html' || pathname === '/remote.html') && plugins.some((p) => p.hasShared)) {
+    const main = pathname === '/index.html' ? 'app.js' : 'remote.js';
+    return fs.readFile(path.join(PUBLIC_DIR, pathname), 'utf8', (err, html) => {
       if (err) { res.writeHead(404); return res.end('Nicht gefunden'); }
       const tags = plugins.filter((p) => p.hasShared).map((p) => `<script src="plugins/${p.id}/shared.js"></script>`).join('\n  ');
       res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
-      res.end(html.replace('<script src="app.js"></script>', `${tags}\n  <script src="app.js"></script>`));
+      res.end(html.replace(`<script src="${main}"></script>`, `${tags}\n  <script src="${main}"></script>`));
     });
   }
   const file = path.join(PUBLIC_DIR, path.normalize(pathname));
@@ -752,8 +789,9 @@ function shutdown() {
   shuttingDown = true;
   const wasBlackout = state.blackout;
   state.blackout = true;
+  pluginHolds.clear(); // Strobo und Nebel sofort aus
   const colors = renderer.step(state, map, 0, null, Date.now());
-  if (state.output.enabled) pluginFrame(colors);
+  pluginFrame(colors);
   if (state.output.enabled && (state.fixtures.length || map.items.length)) sendFrame(colors);
   for (const p of plugins) for (const fn of p.stop) pluginCall(p, 'Beenden', fn);
   clearTimeout(saveTimer);

@@ -25,7 +25,7 @@ module.exports = function (api) {
 
   function updateStatus() {
     const n = itemCount;
-    const spots = `${n} ${n === 1 ? 'Spot' : 'Spots'}`;
+    const spots = `${n} ${n === 1 ? 'Gerät' : 'Geräte'}`;
     let st;
     if (settings.output === 'off') st = { level: 'idle', text: `Ausgabe aus · ${spots}` };
     else if (settings.output === 'artnet') st = { level: 'ok', text: `Art-Net Universum ${settings.universe} · ${spots}` };
@@ -77,12 +77,26 @@ module.exports = function (api) {
     workerState = { level: 'idle', text: '' };
   }
 
+  // Nebel: Sicherheitsgrenze je Gerät. Nach maxFog Sekunden am Stück ist Schluss,
+  // bis der Knopf einmal losgelassen wurde.
+  const fogSince = new Map(), fogBlocked = new Set();
+  function fogAllowed(it, held, now) {
+    if (!held) { fogSince.delete(it.id); fogBlocked.delete(it.id); return false; }
+    if (fogBlocked.has(it.id)) return false;
+    if (!fogSince.has(it.id)) fogSince.set(it.id, now);
+    if (now - fogSince.get(it.id) > (it.maxFog || 15) * 1000) { fogBlocked.add(it.id); return false; }
+    return true;
+  }
+
   let lastPort = null;
-  api.onFrame(({ items, settings: s }) => {
+  api.onFrame(({ items, settings: s, holds = {}, level = 1 }) => {
     settings = s; itemCount = items.length;
     buf.fill(0); used.fill(0);
+    const now = Date.now();
     for (const it of items) {
-      def.writeChannels(buf, it, it.rgb);
+      const vals = def.deviceValues(it, it.rgb, { strobe: !!holds.strobe, hz: s.strobeHz, color: s.strobeColor, fog: def.kindOf(it) === 'fog' && fogAllowed(it, !!holds.fog, now), level });
+      if (vals) vals.forEach((v, k) => { const i = it.address - 1 + k; if (i >= 0 && i < 512) buf[i] = v; });
+      else def.writeChannels(buf, it, it.rgb);
       const n = def.channels(it).length;
       for (let k = 0; k < n && it.address - 1 + k < 512; k++) used[it.address - 1 + k] = 1;
     }

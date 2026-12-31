@@ -718,6 +718,15 @@ input.switch.partial:checked { background: linear-gradient(90deg, var(--accent) 
 .midi-btn.active .led { background: #1a1000; }
 .blackout.active { background: var(--red); color: #fff; }
 
+/* ---------- Live-Knöpfe der Plug-ins (Strobo, Nebel) ---------- */
+.plug-ctl .hold { height: 22px; padding: 0 9px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; touch-action: none; user-select: none; -webkit-user-select: none; }
+.plug-ctl .hold.active { background: var(--accent); color: var(--on-accent, #1a140f); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
+.plug-ctl .vbar { width: 110px; height: 20px; }
+.plug-ctl input[type=color] { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: none; cursor: pointer; }
+.plug-ctl input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
+.plug-ctl input[type=color]::-webkit-color-swatch { border: 0; border-radius: 2px; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25); }
+.plug-ctl .sep { width: 0.5px; align-self: stretch; margin: 6px 2px; background: rgba(255, 255, 255, 0.1); }
+
 /* ---------- MIDI-Map-Modus (wie in Ableton): belegbare Elemente violett überlagert ---------- */
 body.midi-learn [data-midi] { position: relative; cursor: pointer !important; }
 body.midi-learn [data-midi] * { cursor: pointer !important; }

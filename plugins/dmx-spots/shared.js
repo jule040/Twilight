@@ -22,8 +22,56 @@
     ['custom', 'Eigene Belegung …'],
   ];
 
+  // Gerätetypen. Strobo und Nebel haben eine feste Belegung laut Handbuch.
+  const KINDS = [
+    ['spot', 'RGB-Spot'],
+    ['strobe', 'Strobo (NerveStrobe HP)'],
+    ['fog', 'Nebel (NSF-100)'],
+  ];
+  const kindOf = (it) => (it.kind === 'strobe' || it.kind === 'fog' ? it.kind : 'spot');
+  const SIZE = { strobe: 12, fog: 8 };
+
+  // NerveStrobe HP im 12-Kanal-Modus:
+  //   1 Weiß-Balken Dimmer · 2 Weiß-Balken Strobe · 3 Blitzdauer · 4 Wash Dimmer · 5 Wash Strobe
+  //   6–9 Wash R G B W · 10 Farbmakro (0 = aus) · 11 Pattern (0 = aus) · 12 Pattern-Tempo
+  // Strobe-Kanal: 128…250 = 1…20 Hz, 0…5 = dauerhaft an
+  const hzValue = (hz) => Math.round(128 + (Math.min(20, Math.max(1, hz)) - 1) / 19 * 122);
+  const PULSE = { short: 12, mid: 45, long: 110 }; // Blitzdauer (Kanal 3: 7 ms … 650 ms)
+  function hexRgb(hex) { const n = parseInt(String(hex || '#ffffff').slice(1), 16) || 0; return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+  function rgbw([r, g, b]) { const w = Math.min(r, g, b); return [r - w, g - w, b - w, w]; }
+
+  // ctx: { strobe: an/aus, hz, color '#rrggbb', fog: an/aus, level 0–1 }
+  function deviceValues(item, rgb, ctx) {
+    const kind = kindOf(item), L = ctx.level;
+    if (kind === 'strobe') {
+      const v = new Array(12).fill(0);
+      if (ctx.strobe && L > 0) {
+        const [r, g, b, w] = rgbw(hexRgb(ctx.color));
+        const sv = hzValue(ctx.hz);
+        v[0] = item.whiteBar ? Math.round(255 * L) : 0; v[1] = sv; v[2] = PULSE[item.pulse] ?? PULSE.mid;
+        v[3] = Math.round(255 * L); v[4] = sv;
+        v[5] = r; v[6] = g; v[7] = b; v[8] = w;
+      } else if (item.identify || item.idle === 'effect') {
+        // ohne Strobo: Wash leuchtet dauerhaft in der Effektfarbe (bzw. weiß beim Identifizieren)
+        const [r, g, b, w] = rgbw(rgb);
+        v[1] = 0; v[3] = 255; v[4] = 0; v[5] = r; v[6] = g; v[7] = b; v[8] = w;
+      }
+      return v;
+    }
+    if (kind === 'fog') {
+      // NSF-100: 1 Nebel (ab 10 an) · 2–4 LEDs R G B · 5 Farbmischung · 6 Farbwechsel · 7 Strobe · 8 Masterdimmer
+      const v = new Array(8).fill(0);
+      if (ctx.fog) v[0] = 255;
+      if (item.identify) { v[1] = v[2] = v[3] = 255; v[7] = 255; } // Identifizieren: nur die LEDs, nie Nebel
+      return v;
+    }
+    return null;
+  }
+
   // Belegung als Liste von Kanälen, z. B. ['D','R','G','B']
   function channels(item) {
+    const kind = kindOf(item);
+    if (kind !== 'spot') return new Array(SIZE[kind]).fill('0');
     const text = item.layout === 'custom' ? item.custom : item.layout;
     const list = String(text || '').toUpperCase().split(/[\s,;]+/).filter(Boolean)
       .map((c) => (/^[RGBWDSF0]$/.test(c) ? c : '0'));
@@ -47,14 +95,33 @@
     id: 'dmx-spots',
     name: 'DMX-Spots',
     version: '1.0',
-    item: { label: 'Spot', plural: 'Spots', add: '+ Neuer Spot' },
+    item: { label: 'DMX-Gerät', plural: 'DMX-Geräte', add: '+ Neues DMX-Gerät' },
     // Einstellungen je Spot
     fields: [
+      { key: 'kind', label: 'Gerät', type: 'select', options: KINDS, default: 'spot',
+        title: 'RGB-Spot: nimmt die Effektfarbe an. Strobo und Nebel: werden mit den Knöpfen STROBO und NEBEL gesteuert' },
       { key: 'address', label: 'DMX-Adresse', type: 'number', min: 1, max: 512, default: 1, title: 'Startadresse, wie am Spot eingestellt (z. B. „A001“ oder „d001“)' },
-      { key: 'layout', label: 'Kanäle', type: 'select', options: LAYOUTS, default: 'R G B', title: 'DMX-Modus des Spots – steht im Handbuch (z. B. „3CH“ oder „7CH“)' },
+      { key: 'layout', label: 'Kanäle', type: 'select', options: LAYOUTS, default: 'R G B', title: 'DMX-Modus des Spots – steht im Handbuch (z. B. „3CH“ oder „7CH“)', show: (it) => kindOf(it) === 'spot' },
       { key: 'custom', label: 'Belegung', type: 'text', default: 'D R G B S 0 0', placeholder: 'z. B. D R G B S 0 0',
         title: 'Ein Buchstabe pro Kanal: R G B W = Farben, D = Dimmer (voll), S = Strobe (aus), F = immer voll, 0 = aus',
-        show: (it) => it.layout === 'custom' },
+        show: (it) => kindOf(it) === 'spot' && it.layout === 'custom' },
+      { key: 'whiteBar', label: 'Weißer Balken', type: 'check', default: true,
+        title: 'Der helle weiße Blitzbalken in der Mitte blitzt mit (zusätzlich zur Farbe)', show: (it) => kindOf(it) === 'strobe' },
+      { key: 'pulse', label: 'Blitzlänge', type: 'select', default: 'mid', options: [['short', 'Kurz'], ['mid', 'Mittel'], ['long', 'Lang']],
+        show: (it) => kindOf(it) === 'strobe' },
+      { key: 'idle', label: 'Sonst', type: 'select', default: 'off', options: [['off', 'Aus'], ['effect', 'Effektfarbe (wie ein Spot)']],
+        title: 'Was das Strobo zeigt, solange STROBO nicht gedrückt ist', show: (it) => kindOf(it) === 'strobe' },
+      { key: 'maxFog', label: 'Max. Sekunden', type: 'number', min: 1, max: 120, default: 15, unit: 's',
+        title: 'Sicherheit: länger nebelt es am Stück nicht, auch wenn der Knopf hängt. Danach Knopf loslassen und neu drücken',
+        show: (it) => kindOf(it) === 'fog' },
+    ],
+    // Live-Knöpfe und -Regler: in der Kopfleiste, auf dem Handy und per MIDI/Taste.
+    // „hold“ = wirkt nur, solange gedrückt. Die anderen Werte werden im Projekt gespeichert.
+    controls: [
+      { key: 'strobe', label: 'Strobo', type: 'hold', show: (d) => d.items.some((it) => kindOf(it) === 'strobe'), title: 'Gedrückt halten: Strobo blitzt' },
+      { key: 'strobeHz', label: 'Tempo', type: 'range', min: 1, max: 20, step: 0.5, default: 10, unit: 'Hz', show: (d) => d.items.some((it) => kindOf(it) === 'strobe'), title: 'Blitze pro Sekunde' },
+      { key: 'strobeColor', label: 'Farbe', type: 'color', default: '#ffffff', show: (d) => d.items.some((it) => kindOf(it) === 'strobe'), title: 'Farbe der Strobo-Blitze' },
+      { key: 'fog', label: 'Nebel', type: 'hold', show: (d) => d.items.some((it) => kindOf(it) === 'fog'), title: 'Gedrückt halten: Nebel' },
     ],
     // Einstellungen für alle Spots (unter Ausgabe)
     settings: [
@@ -70,8 +137,12 @@
       for (const it of d.items) it.address = Math.max(1, Math.min(it.address, 513 - channels(it).length));
       return d;
     },
-    channels, writeChannels,
+    channels, writeChannels, deviceValues, kindOf,
+    itemNote: (it) => ({
+      strobe: 'Am Strobo „DMX Mode“ auf „12CH“ stellen. Blitzt, solange STROBO (oben in der Leiste, auf dem Handy oder per MIDI/Taste) gedrückt ist – Tempo und Farbe stellst du daneben ein.',
+      fog: 'An der Nebelmaschine unter „Addr“ dieselbe Adresse einstellen. Nebelt, solange NEBEL gedrückt ist. Nach dem Einschalten heizt sie einige Minuten auf („HEAT“) – so lange kommt kein Nebel.',
+    })[kindOf(it)] || 'Das Gerät nimmt die Effektfarbe an seiner Stelle auf der Bühne an – wie ein großer einzelner Pixel. Verschieben: auf der Bühne ziehen.',
     // kurze Info in der Liste, z. B. "A001 · 4 Kan."
-    describe: (it) => `A${String(it.address).padStart(3, '0')} · ${channels(it).length} Kan.`,
+    describe: (it) => `A${String(it.address).padStart(3, '0')} · ${({ strobe: 'Strobo', fog: 'Nebel' })[kindOf(it)] || channels(it).length + ' Kan.'}`,
   });
 });

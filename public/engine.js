@@ -786,7 +786,8 @@
   }
   // Wert eines Felds aus der Beschreibung (fields/settings) prüfen
   function fieldValue(fd, v) {
-    if (fd.type === 'number') {
+    if (fd.type === 'color') return typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : (fd.default || '#ffffff');
+    if (fd.type === 'number' || fd.type === 'range') {
       const lo = fd.min ?? -1e9, hi = fd.max ?? 1e9;
       let x = Number(v); if (!Number.isFinite(x)) x = fd.default ?? lo;
       if (fd.step === undefined || fd.step >= 1) x = Math.round(x);
@@ -803,7 +804,8 @@
   function normalizePluginData(plugin, d) {
     d = d && typeof d === 'object' ? d : {};
     const settings = {};
-    for (const fd of plugin.settings || []) settings[fd.key] = fieldValue(fd, d.settings ? d.settings[fd.key] : undefined);
+    // Einstellungen und die Werte der Live-Regler (z. B. Strobo-Tempo) – gedrückte Knöpfe werden nie gespeichert
+    for (const fd of [...(plugin.settings || []), ...(plugin.controls || []).filter((c) => c.type !== 'hold')]) settings[fd.key] = fieldValue(fd, d.settings ? d.settings[fd.key] : undefined);
     const seen = new Set();
     const items = (Array.isArray(d.items) ? d.items : []).filter((it) => it && typeof it === 'object').slice(0, 512).map((it, i) => {
       let id = typeof it.id === 'string' && it.id && !seen.has(it.id) ? it.id : newId();

@@ -455,6 +455,7 @@
     renderLimit();
     $('#blackout').classList.toggle('active', state.blackout);
     if (document.activeElement !== $('#bpm')) $('#bpm').value = Math.round(state.clock.bpm);
+    renderPluginControls();
   }
   $('#master').addEventListener('dblclick', () => { state.master = 1; renderHeader(); sync(); }); // Doppelklick = 100 %
   $('#master').addEventListener('input', (e) => {
@@ -1940,6 +1941,7 @@
     renderFixtureProps();
   }
   function renderItemLists() {
+    renderPluginControls();
     const box = $('#pluginLists');
     if (!box) return;
     const pls = itemPlugins();
@@ -2043,7 +2045,7 @@
             <input type="number" step="1" class="short" data-ipos="y" value="${round1(it.y)}"><small>y cm</small></div></div>
           ${fields.map((fd) => fieldHtml(fd, it[fd.key], `data-if="${fd.key}"`)).join('')}
           <div class="row"><span></span><div><button class="btn${on ? ' on' : ''}" id="itemIdentify" title="Nur dieses Gerät blinkt weiß, alles andere ist aus – so siehst du, ob die Adresse stimmt">Identifizieren</button></div></div>
-          <p class="note">Das Gerät nimmt die Effektfarbe an seiner Stelle auf der Bühne an – wie ein großer einzelner Pixel. Verschieben: auf der Bühne ziehen.</p>
+          <p class="note">${esc(pl.itemNote ? pl.itemNote(it) : 'Das Gerät nimmt die Effektfarbe an seiner Stelle auf der Bühne an – wie ein großer einzelner Pixel. Verschieben: auf der Bühne ziehen.')}</p>
         </div>
       </div>`;
     box.querySelector('[data-ik="name"]').addEventListener('input', (e) => { it.name = e.target.value.slice(0, 60); sync(); renderItemLists(); });
@@ -2116,6 +2118,90 @@
       el.textContent = st ? st.text || '' : connected ? 'Plug-in nicht aktiv (Twilight neu starten?)' : 'Keine Verbindung zum Server';
       el.className = 'status plugin-status ' + (st ? ({ ok: 'ok', wait: 'warn', error: 'err' }[st.level] || '') : '');
     }
+  }
+
+  // ---------- Live-Knöpfe der Plug-ins (z. B. STROBO, NEBEL) in der Kopfleiste ----------
+  // „hold“-Knöpfe wirken nur, solange sie gedrückt sind (Maus, Taste oder MIDI-Pad).
+  // Solange gedrückt, meldet die Seite das alle 0,3 s an den Server – fällt die Meldung weg, geht es von selbst aus.
+  const holds = new Map(); // "pluginId:key" -> Set der Quellen (Maus, MIDI, Taste)
+  let holdTimer = null;
+  const holdSend = (m) => { if (connected) ws.send(JSON.stringify(m)); };
+  function sendHolds() {
+    for (const k of holds.keys()) { const i = k.indexOf(':'); holdSend({ type: 'pluginHold', id: k.slice(0, i), key: k.slice(i + 1), on: true }); }
+  }
+  function setHold(id, key, src, on) {
+    const k = id + ':' + key, set = holds.get(k) || new Set();
+    if (on) set.add(src); else set.delete(src);
+    if (set.size) holds.set(k, set);
+    else if (holds.delete(k)) holdSend({ type: 'pluginHold', id, key, on: false });
+    if (on) sendHolds();
+    if (holds.size && !holdTimer) holdTimer = setInterval(sendHolds, 300);
+    if (!holds.size && holdTimer) { clearInterval(holdTimer); holdTimer = null; }
+    for (const b of document.querySelectorAll('#pluginControls .hold')) b.classList.toggle('active', holds.has(b.dataset.hold));
+  }
+  window.addEventListener('blur', () => { for (const k of [...holds.keys()]) { const i = k.indexOf(':'); for (const src of [...holds.get(k)]) if (src === 'mouse') setHold(k.slice(0, i), k.slice(i + 1), src, false); } });
+  const visibleControls = () => E.pluginList().flatMap((pl) => (pl.controls || [])
+    .filter((c) => !c.show || c.show(E.pluginData(state, pl.id))).map((c) => ({ pl, c })));
+  let plugCtlSig = '';
+  function renderPluginControls() {
+    const box = $('#pluginControls');
+    if (!box) return;
+    const list = visibleControls();
+    const sig = list.map(({ pl, c }) => pl.id + ':' + c.key).join('|');
+    box.classList.toggle('hidden', !list.length);
+    if (sig !== plugCtlSig) {
+      plugCtlSig = sig;
+      box.innerHTML = '';
+      let lastPl = null;
+      for (const { pl, c } of list) {
+        if (lastPl && lastPl !== pl.id) box.insertAdjacentHTML('beforeend', '<i class="sep"></i>');
+        // vor jedem neuen Knopf ein Trennstrich (Strobo-Gruppe | Nebel)
+        else if (c.type === 'hold' && box.children.length) box.insertAdjacentHTML('beforeend', '<i class="sep"></i>');
+        lastPl = pl.id;
+        const t = `plug:${pl.id}:${c.key}`, d = E.pluginData(state, pl.id);
+        if (c.type === 'hold') {
+          const b = document.createElement('button');
+          b.className = 'btn hold'; b.dataset.hold = pl.id + ':' + c.key; b.dataset.midi = t;
+          b.textContent = c.label.toUpperCase(); b.title = (c.title || '') + ' · per MIDI/Taste belegbar';
+          b.addEventListener('pointerdown', (e) => { if (midi.learn || e.button !== 0) return; e.preventDefault(); b.setPointerCapture(e.pointerId); setHold(pl.id, c.key, 'mouse', true); });
+          const up = () => setHold(pl.id, c.key, 'mouse', false);
+          b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+          box.appendChild(b);
+        } else if (c.type === 'range') {
+          const w = document.createElement('div');
+          w.className = 'vbar'; w.dataset.midi = t; w.title = c.title || c.label;
+          w.innerHTML = `<input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}" data-pc="${c.key}"><output></output>`;
+          const input = w.querySelector('input');
+          input.value = d.settings[c.key];
+          input.addEventListener('input', () => { d.settings[c.key] = E.fieldValue(c, Number(input.value)); showControlValues(); sync(); });
+          input.addEventListener('dblclick', () => { d.settings[c.key] = c.default; showControlValues(); sync(); });
+          box.appendChild(w);
+        } else if (c.type === 'color') {
+          const input = document.createElement('input');
+          input.type = 'color'; input.title = c.title || c.label; input.dataset.pc = c.key;
+          input.addEventListener('input', () => { d.settings[c.key] = E.fieldValue(c, input.value); sync(); });
+          box.appendChild(input);
+        }
+        box.lastElementChild.dataset.pl = pl.id;
+      }
+      if (midi.learn) markMidiTargets();
+    }
+    showControlValues();
+  }
+  function showControlValues() {
+    for (const el of document.querySelectorAll('#pluginControls [data-pc]')) {
+      const pl = E.pluginList().find((x) => x.id === el.closest('[data-pl]').dataset.pl);
+      const c = pl && (pl.controls || []).find((x) => x.key === el.dataset.pc);
+      if (!c) continue;
+      const v = E.pluginData(state, pl.id).settings[c.key];
+      if (c.type === 'range') {
+        const bar = el.closest('.vbar');
+        if (!bar.classList.contains('dragging') && document.activeElement !== el) el.value = v;
+        fillBar(el);
+        bar.querySelector('output').textContent = `${String(v).replace('.', ',')} ${c.unit || ''}`.trim();
+      } else if (c.type === 'color' && document.activeElement !== el) el.value = v;
+    }
+    for (const b of document.querySelectorAll('#pluginControls .hold')) b.classList.toggle('active', holds.has(b.dataset.hold));
   }
 
   function universeLinesHtml(f) {
@@ -3968,6 +4054,11 @@
     if (type === 'preset') { const p = state.presets.find((x) => x.id === ref); return `Preset: ${p ? p.name : '(gelöscht)'}`; }
     if (type === 'pool') { const p = poolById(ref); return `Effekt-Pool: ${p ? p.name : '(gelöscht)'}`; }
     if (type === 'param') return `Regler: ${(E.PARAMS[ref] || {}).label || ref}`;
+    if (type === 'plug') {
+      const i = ref.indexOf(':'), pl = E.pluginList().find((x) => x.id === ref.slice(0, i));
+      const c = pl && (pl.controls || []).find((x) => x.key === ref.slice(i + 1));
+      return c ? (c.type === 'hold' ? c.label : `${(pl.controls.find((x) => x.type === 'hold') || {}).label || pl.name}: ${c.label}`) : ref;
+    }
     return ({ 'cue:next': 'Effekt-Pool: Weiter', 'cue:prev': 'Effekt-Pool: Zurück', 'cue:stop': 'Effekt-Pool: Stopp', 'clock:start': 'START', 'clock:tap': 'TAP',
       'clock:half': 'BPM ÷2', 'clock:double': 'BPM ×2', blackout: 'Blackout', master: 'Master', xfade: 'Überblenden',
     })[t] || t;
@@ -4067,6 +4158,15 @@
     if (type === 'preset') {
       const p = state.presets.find((x) => x.id === ref);
       if (p && p.flash) { if (press) startFlash(p); else endFlash(p); return; }
+    }
+    if (type === 'plug') {
+      // Plug-in-Knopf: gedrückt halten (Pad/Taste) bzw. Regler per Drehregler
+      const i = ref.indexOf(':'), pid = ref.slice(0, i), key = ref.slice(i + 1);
+      const pl = E.pluginList().find((x) => x.id === pid), c = pl && (pl.controls || []).find((x) => x.key === key);
+      if (!c) return;
+      if (c.type === 'hold') setHold(pid, key, 'midi:' + t, isCC ? value > 0 : press);
+      else if (c.type === 'range' && isCC) { E.pluginData(state, pid).settings[key] = E.fieldValue(c, c.min + value * (c.max - c.min)); showControlValues(); sync(); }
+      return;
     }
     if (!press) return; // alle anderen Ziele reagieren auf Drücken
     if (type === 'effect' || type === 'preset' || type === 'pool') {
@@ -4272,6 +4372,7 @@
     if (t === 'master') return [state.master > 0.5 ? LP.white : LP.grey, 0];
     if (t === 'xfade') return [state.xfade > 0 ? LP.white : LP.grey, 0];
     if (type === 'param') return [ref in E.EFFECTS[state.effect].params ? LP.purple : LP.off, 0];
+    if (type === 'plug') return [holds.has(ref) ? LP.white : LP.grey, 0];
     return [LP.off, 0];
   }
 
