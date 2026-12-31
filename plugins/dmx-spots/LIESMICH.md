@@ -44,15 +44,18 @@ Unter **Gerät** gibt es neben „RGB-Spot“ zwei feste Geräte:
 | **Strobo (Varytec Colors NerveStrobe HP)** | „DMX Mode“ → **12CH**, „DMX Address“ | 12 |
 | **Nebel (Eurolite NSF-100)** | „Addr“ | 8 |
 
-Sobald ein Strobo bzw. eine Nebelmaschine angelegt ist, erscheinen oben in der Leiste und auf dem Handy:
+Gesteuert werden sie mit **DMX-Clips**: im Fenster **Clips → DMX**.
 
-- **STROBO:** Blitzt, solange der Knopf gedrückt ist. Daneben Tempo (1–20 Hz) und Farbe.
-- **NEBEL:** Nebelt, solange der Knopf gedrückt ist. **Max. Sekunden** begrenzt den Nebel am Stück (Sicherheit). Danach einmal loslassen und neu drücken.
-
-Beide Knöpfe lassen sich über **Steuerung → MIDI lernen / Tasten lernen** auf ein Pad oder eine Taste legen. Das Tempo kann auf einen Drehregler.
+- **＋ Strobo** legt einen Strobo-Clip an. Einstellbar: Tempo (frei in Hz oder im BPM-Takt: 1/4, 1/8, 1/16, 1/32), Helligkeit, Farbe, weißer Balken, Blitzlänge.
+- **＋ Nebel** legt einen Nebel-Clip an.
+- **Auslösen:** „Gedrückt halten (Flash)“ oder „Klick: an / aus“.
+- Klick auf einen Clip zeigt rechts daneben seine Einstellungen. Das Zahnrad öffnet sie, ohne den Clip auszulösen.
+- Strobo-Clips gelten für alle Strobos. Laufen mehrere, gilt der zuletzt gedrückte.
+- **Max. Sekunden** am Nebel-Gerät begrenzt den Nebel am Stück (Sicherheit). Danach einmal loslassen und neu drücken.
+- Jeder Clip lässt sich über **Steuerung → MIDI lernen / Tasten lernen** auf ein Pad oder eine Taste legen. Auf dem Handy erscheinen die Clips unter „DMX“.
 
 **Sicherheit:**
-- Gibt der Computer oder das Handy keine Rückmeldung mehr (Verbindung weg, Fenster zu), gehen Strobo und Nebel nach weniger als 1 Sekunde von selbst aus.
+- Gibt der Computer oder das Handy keine Rückmeldung mehr (Verbindung weg, Fenster zu), gehen laufende Clips nach weniger als 1 Sekunde von selbst aus, auch im Modus an/aus.
 - Mit „Senden“ aus oder beim Beenden von Twilight sind alle DMX-Geräte aus.
 - Blackout macht das Strobo dunkel.
 

@@ -88,15 +88,16 @@
     .tempo button.hit { background: #4a4a50; }
     #start { color: var(--orange); }
 
-    /* Strobo, Nebel (Plug-ins) */
-    .plugctl { margin-top: 12px; display: flex; flex-direction: column; gap: 10px; }
-    .plugctl .holds { display: flex; gap: 8px; }
-    .plugctl .holds button { flex: 1; height: 72px; border-radius: 12px; background: var(--well); font-size: 17px; font-weight: 800; letter-spacing: .08em; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-    .plugctl .holds button.on { background: var(--accent); color: var(--on-accent); box-shadow: 0 0 24px color-mix(in srgb, var(--accent) 55%, transparent); }
-    .plugctl .row { margin-top: 0; }
-    .plugctl .chips { display: flex; flex-wrap: wrap; gap: 8px; flex: 1; }
-    .plugctl .chip { width: 40px; height: 40px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
-    .plugctl .chip.sel, .plugctl .sw.sel { box-shadow: 0 0 0 2px var(--bg, #0b0a09), 0 0 0 4px var(--text); }
+    /* DMX-Clips (Strobo, Nebel) */
+    .plugctl { margin-top: 18px; }
+    .plugctl h2 { margin: 0 0 10px; }
+    .dmxgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    @media (min-width: 560px) { .dmxgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+    .dmxgrid button { position: relative; height: 76px; border-radius: 14px; background: var(--well); overflow: hidden; display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 0 12px; text-align: left; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; box-shadow: inset 4px 0 0 var(--c); }
+    .dmxgrid b { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dmxgrid small { font-size: 11px; color: var(--text3); }
+    .dmxgrid button.on { background: var(--c); color: #000; box-shadow: 0 0 24px color-mix(in srgb, var(--c) 60%, transparent); }
+    .dmxgrid button.on small { color: rgba(0,0,0,.6); }
 
     /* Kacheln */
     .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

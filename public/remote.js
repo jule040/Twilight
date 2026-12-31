@@ -103,81 +103,58 @@
   }
   const lookOf = (p) => () => p && ({ effect: p.effect, effectParams: { [p.effect]: p.params || {} }, stacks: { [p.effect]: p.stack || [] }, clock: state.clock });
 
-  // ---------- Strobo, Nebel & Co. (Live-Knöpfe der Plug-ins) ----------
-  // Gedrückt halten: Das Handy meldet alle 0,3 s „noch gedrückt“. Fällt das weg (Finger weg, WLAN weg), geht es aus.
-  const plugHolds = new Map(); // "id:key" -> Intervall
-  function plugHold(id, key, on, btn) {
-    const k = id + ':' + key;
+  // ---------- DMX-Clips (Strobo, Nebel …) ----------
+  // Gedrückt halten (oder an/aus): Das Handy meldet alle 0,3 s „läuft noch“. Fällt das weg (Finger weg, WLAN weg), geht der Clip aus.
+  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
+  const plugHolds = new Map(); // "pluginId:clipId" -> Intervall
+  function plugHold(id, clip, on) {
+    const k = id + ':' + clip;
     if (on && !plugHolds.has(k)) {
-      cmd('pluginHold', { id, key, on: true });
-      plugHolds.set(k, setInterval(() => cmd('pluginHold', { id, key, on: true }), 300));
+      cmd('pluginHold', { id, clip, on: true });
+      plugHolds.set(k, setInterval(() => cmd('pluginHold', { id, clip, on: true }), 300));
     } else if (!on && plugHolds.has(k)) {
       clearInterval(plugHolds.get(k)); plugHolds.delete(k);
-      cmd('pluginHold', { id, key, on: false });
+      cmd('pluginHold', { id, clip, on: false });
     }
-    if (btn) btn.classList.toggle('on', on);
+    for (const b of document.querySelectorAll('#plugCtl button')) b.classList.toggle('on', plugHolds.has(b.dataset.k));
   }
-  const releaseAllHolds = () => { for (const k of [...plugHolds.keys()]) { const i = k.indexOf(':'); plugHold(k.slice(0, i), k.slice(i + 1), false); } for (const b of document.querySelectorAll('#plugCtl .holds button')) b.classList.remove('on'); };
+  const releaseAllHolds = () => { for (const k of [...plugHolds.keys()]) { const i = k.indexOf(':'); plugHold(k.slice(0, i), k.slice(i + 1), false); } };
   document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') releaseAllHolds(); });
-  const esc = (t) => String(t).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[ch]);
-  const QUICK_COLORS = ['#ffffff', '#ff0000', '#ff7a00', '#ffe000', '#00ff40', '#00c8ff', '#0030ff', '#c000ff', '#ff0080'];
-  let plugSig = '', plugSliders = [];
+  let plugSig = '';
   function renderPlugCtl() {
     const box = $('#plugCtl');
-    const list = (E.pluginList ? E.pluginList() : []).flatMap((pl) => (pl.controls || [])
-      .filter((c) => !c.show || c.show(E.pluginData(state, pl.id))).map((c) => ({ pl, c })));
-    box.classList.toggle('hidden', !list.length);
-    const sig = list.map(({ pl, c }) => pl.id + ':' + c.key).join('|');
-    if (sig !== plugSig) {
-      plugSig = sig; plugSliders = [];
-      releaseAllHolds();
-      box.innerHTML = '';
-      const holdsRow = document.createElement('div'); holdsRow.className = 'holds';
-      for (const { pl, c } of list.filter((x) => x.c.type === 'hold')) {
-        const b = document.createElement('button');
-        b.textContent = c.label.toUpperCase();
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} plugHold(pl.id, c.key, true, b); });
-        const up = () => plugHold(pl.id, c.key, false, b);
-        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
-        b.addEventListener('contextmenu', (e) => e.preventDefault());
-        holdsRow.appendChild(b);
-      }
-      if (holdsRow.children.length) box.appendChild(holdsRow);
-      const holdLabel = (pl) => ((pl.controls || []).find((x) => x.type === 'hold') || {}).label || pl.name;
-      for (const { pl, c } of list.filter((x) => x.c.type !== 'hold')) {
-        const row = document.createElement('div'); row.className = 'row';
-        row.innerHTML = `<span class="label">${esc(holdLabel(pl))}-${esc(c.label)}</span>`;
-        if (c.type === 'range') {
-          const sl = document.createElement('div'); sl.className = 'slider'; sl.innerHTML = '<div class="fill"></div><span></span>';
-          row.appendChild(sl);
-          const fmt = (v) => `${String(v).replace('.', ',')} ${c.unit || ''}`.trim();
-          const ctl = makeSlider(sl, { min: c.min, max: c.max, step: c.step || 1 }, fmt, (v) => { E.pluginData(state, pl.id).settings[c.key] = v; cmd('pluginSet', { id: pl.id, key: c.key, value: v }); });
-          plugSliders.push({ pl, c, ctl });
-        } else if (c.type === 'color') {
-          const chips = document.createElement('div'); chips.className = 'chips';
-          for (const col of QUICK_COLORS) {
-            const ch = document.createElement('button'); ch.className = 'chip'; ch.style.background = col; ch.dataset.col = col;
-            ch.onclick = () => { E.pluginData(state, pl.id).settings[c.key] = col; cmd('pluginSet', { id: pl.id, key: c.key, value: col }); renderPlugCtl(); };
-            chips.appendChild(ch);
-          }
-          const sw = document.createElement('label'); sw.className = 'sw'; sw.title = 'Eigene Farbe';
-          sw.innerHTML = '<input type="color">';
-          const inp = sw.querySelector('input');
-          inp.addEventListener('input', () => { E.pluginData(state, pl.id).settings[c.key] = inp.value; sw.style.background = inp.value; cmd('pluginSet', { id: pl.id, key: c.key, value: inp.value }); });
-          chips.appendChild(sw);
-          chips.dataset.pl = pl.id; chips.dataset.key = c.key;
-          row.appendChild(chips);
-        }
-        box.appendChild(row);
-      }
+    const list = [];
+    for (const pl of (E.pluginList ? E.pluginList() : []).filter((x) => x.clips)) {
+      const d = state.plugins && state.plugins[pl.id];
+      for (const c of (d && d.clips) || []) list.push({ pl, c });
     }
-    for (const { pl, c, ctl } of plugSliders) ctl.show(E.pluginData(state, pl.id).settings[c.key]);
-    for (const chips of box.querySelectorAll('.chips')) {
-      const v = E.pluginData(state, chips.dataset.pl).settings[chips.dataset.key];
-      let known = false;
-      for (const ch of chips.querySelectorAll('.chip')) { const on = ch.dataset.col === v; ch.classList.toggle('sel', on); known = known || on; }
-      const sw = chips.querySelector('.sw'); sw.classList.toggle('sel', !known); sw.style.background = known ? 'conic-gradient(red, yellow, lime, cyan, blue, magenta, red)' : v;
-      if (document.activeElement !== sw.querySelector('input')) sw.querySelector('input').value = v;
+    box.classList.toggle('hidden', !list.length);
+    const sig = JSON.stringify(list.map(({ pl, c }) => [pl.id, c]));
+    if (sig === plugSig) return;
+    plugSig = sig;
+    // gelöschte Clips nicht weiterlaufen lassen
+    for (const k of [...plugHolds.keys()]) if (!list.some(({ pl, c }) => pl.id + ':' + c.id === k)) { const i = k.indexOf(':'); plugHold(k.slice(0, i), k.slice(i + 1), false); }
+    box.innerHTML = '<h2>DMX</h2><div class="dmxgrid"></div>';
+    const grid = box.querySelector('.dmxgrid');
+    for (const { pl, c } of list) {
+      const k = pl.id + ':' + c.id, toggle = c.mode === 'toggle';
+      const b = document.createElement('button');
+      b.dataset.k = k;
+      b.style.setProperty('--c', c.kind === 'strobe' ? c.color : '#c8ccd8');
+      b.innerHTML = `<b>${esc(c.name)}</b><small>${c.kind === 'strobe' ? 'Strobo' : 'Nebel'} · ${toggle ? 'an / aus' : 'halten'}</small>`;
+      b.classList.toggle('on', plugHolds.has(k));
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (toggle) { plugHold(pl.id, c.id, !plugHolds.has(k)); return; }
+        try { b.setPointerCapture(e.pointerId); } catch {}
+        plugHold(pl.id, c.id, true);
+      });
+      if (!toggle) {
+        const up = () => plugHold(pl.id, c.id, false);
+        b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+      }
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+      grid.appendChild(b);
     }
   }
 

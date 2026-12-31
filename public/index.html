@@ -43,7 +43,6 @@
       <button id="limitTag" class="limit-tag hidden" title="Helligkeits-Limiter aktiv – Klick zum Einstellen"></button>
       <div class="vbar" data-midi="master"><input type="range" id="master" min="0" max="1" step="0.01"><output id="masterVal"></output></div>
     </div>
-    <div class="well plug-ctl hidden" id="pluginControls"></div>
     <div class="toggles">
       <button id="blackout" data-midi="blackout" class="tgl blackout" title="Blackout: alle LEDs aus">Blackout</button>
     </div>
@@ -102,6 +101,7 @@
           <div class="seg" id="deckSeg">
             <button data-deck="effects" class="active">Effekte</button>
             <button data-deck="presets">Presets</button>
+            <button data-deck="dmx" class="hidden" title="Strobo- und Nebel-Clips (Plug-in DMX)">DMX</button>
           </div>
           <input type="search" id="clipSearch" class="clip-search" placeholder="Suchen …" title="Effekte und Presets nach Name, Tag oder Effekt suchen (⌘F) · Esc = leeren" autocomplete="off" spellcheck="false">
           <div class="preset-filter hidden" id="presetFilter"></div>
@@ -110,6 +110,10 @@
         <div class="clips hidden" id="deck-presets"></div>
         <button id="presetAdd" class="corner-add hidden" title="Aktuellen Effekt als Preset speichern">+</button>
         <div class="clips hidden" id="deck-pools"></div>
+        <div class="dmx-wrap hidden" id="dmxWrap">
+          <div class="clips" id="deck-dmx"></div>
+          <div class="dmx-edit hidden" id="dmxEdit"></div>
+        </div>
       </div>
 
       <div class="tab" id="tab-effect">

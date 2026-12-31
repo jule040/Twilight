@@ -455,7 +455,6 @@
     renderLimit();
     $('#blackout').classList.toggle('active', state.blackout);
     if (document.activeElement !== $('#bpm')) $('#bpm').value = Math.round(state.clock.bpm);
-    renderPluginControls();
   }
   $('#master').addEventListener('dblclick', () => { state.master = 1; renderHeader(); sync(); }); // Doppelklick = 100 %
   $('#master').addEventListener('input', (e) => {
@@ -815,6 +814,7 @@
     addP.innerHTML = '<b>＋</b><span>Effekt-Pool</span>';
     addP.onclick = addPool;
     pl.appendChild(addP);
+    renderDmxDeck();
   }
 
   function drawClips(dt, now) {
@@ -866,7 +866,7 @@
     const tags = allTags(), presetsTab = $('[data-deck="presets"]').classList.contains('active');
     box.classList.toggle('hidden', !state.presets.length || !presetsTab);
     // + unten in der Ecke (Effekte und Presets): aktuellen Effekt als Preset speichern
-    $('#presetAdd').classList.toggle('hidden', $('[data-deck="pools"]')?.classList.contains('active') || false);
+    $('#presetAdd').classList.toggle('hidden', $('[data-deck="pools"]')?.classList.contains('active') || $('[data-deck="dmx"]')?.classList.contains('active') || false);
     box.innerHTML = '';
     // Tags als kleine Schildchen: antippen = filtern (mehrere = oder). Nur bei „Sortieren: Tags“ – klappen dann weich auf
     const showTags = presetView.sort === 'tags';
@@ -912,6 +912,8 @@
       $('#deck-effects').classList.toggle('hidden', b.dataset.deck !== 'effects');
       $('#deck-presets').classList.toggle('hidden', b.dataset.deck !== 'presets');
       $('#deck-pools').classList.toggle('hidden', b.dataset.deck !== 'pools');
+      $('#dmxWrap').classList.toggle('hidden', b.dataset.deck !== 'dmx');
+      renderDmxEdit();
     };
   }
 
@@ -1941,7 +1943,7 @@
     renderFixtureProps();
   }
   function renderItemLists() {
-    renderPluginControls();
+    renderDmxDeck();
     const box = $('#pluginLists');
     if (!box) return;
     const pls = itemPlugins();
@@ -2027,10 +2029,12 @@
       return `<label class="row"${t}><span>${esc(fd.label)}</span><select ${attr}>${opts.map(([o, l]) => `<option value="${esc(o)}"${o === value ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
     }
     if (fd.type === 'check') return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="checkbox" class="switch" ${attr}${value ? ' checked' : ''}></label>`;
+    if (fd.type === 'range') return `<div class="row"${t}><span>${esc(fd.label)}</span><div class="vbar"><input type="range" ${attr} min="${fd.min}" max="${fd.max}" step="${fd.step ?? 1}" value="${esc(value)}"><output></output></div></div>`;
+    if (fd.type === 'color') return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="color" class="color-in" ${attr} value="${esc(value)}"></label>`;
     if (fd.type === 'number') return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="number" class="short" ${attr} min="${fd.min ?? ''}" max="${fd.max ?? ''}" step="${fd.step ?? 1}" value="${esc(value)}"></label>`;
     return `<label class="row"${t}><span>${esc(fd.label)}</span><input type="text" spellcheck="false" ${attr} placeholder="${esc(fd.placeholder || '')}" value="${esc(value)}"></label>`;
   }
-  const fieldRead = (el) => (el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value);
+  const fieldRead = (el) => (el.type === 'checkbox' ? el.checked : el.type === 'number' || el.type === 'range' ? Number(el.value) : el.value);
 
   function renderItemProps(box, pl, it) {
     const key = E.itemKey(pl.id, it.id), on = identifyId === key;
@@ -2120,88 +2124,162 @@
     }
   }
 
-  // ---------- Live-Knöpfe der Plug-ins (z. B. STROBO, NEBEL) in der Kopfleiste ----------
-  // „hold“-Knöpfe wirken nur, solange sie gedrückt sind (Maus, Taste oder MIDI-Pad).
-  // Solange gedrückt, meldet die Seite das alle 0,3 s an den Server – fällt die Meldung weg, geht es von selbst aus.
-  const holds = new Map(); // "pluginId:key" -> Set der Quellen (Maus, MIDI, Taste)
+  // ---------- DMX-Clips (Fenster Clips → DMX): Strobo, Nebel … ----------
+  // Ein Clip läuft, solange er gedrückt ist (Maus, Taste, MIDI-Pad) – oder bis zum nächsten Klick (Modus an/aus).
+  // Solange er läuft, meldet die Seite das alle 0,3 s an den Server. Fällt die Meldung weg, geht er von selbst aus.
+  const holds = new Map(); // "pluginId:clipId" -> Set der Quellen (mouse, toggle, midi:…)
   let holdTimer = null;
   const holdSend = (m) => { if (connected) ws.send(JSON.stringify(m)); };
-  function sendHolds() {
-    for (const k of holds.keys()) { const i = k.indexOf(':'); holdSend({ type: 'pluginHold', id: k.slice(0, i), key: k.slice(i + 1), on: true }); }
-  }
-  function setHold(id, key, src, on) {
-    const k = id + ':' + key, set = holds.get(k) || new Set();
+  const splitRef = (k) => { const i = k.indexOf(':'); return [k.slice(0, i), k.slice(i + 1)]; };
+  function sendHolds() { for (const k of holds.keys()) { const [id, clip] = splitRef(k); holdSend({ type: 'pluginHold', id, clip, on: true }); } }
+  function setHold(id, clip, src, on) {
+    const k = id + ':' + clip, set = holds.get(k) || new Set();
     if (on) set.add(src); else set.delete(src);
     if (set.size) holds.set(k, set);
-    else if (holds.delete(k)) holdSend({ type: 'pluginHold', id, key, on: false });
+    else if (holds.delete(k)) holdSend({ type: 'pluginHold', id, clip, on: false });
     if (on) sendHolds();
     if (holds.size && !holdTimer) holdTimer = setInterval(sendHolds, 300);
     if (!holds.size && holdTimer) { clearInterval(holdTimer); holdTimer = null; }
-    for (const b of document.querySelectorAll('#pluginControls .hold')) b.classList.toggle('active', holds.has(b.dataset.hold));
+    markDmxClips();
   }
-  window.addEventListener('blur', () => { for (const k of [...holds.keys()]) { const i = k.indexOf(':'); for (const src of [...holds.get(k)]) if (src === 'mouse') setHold(k.slice(0, i), k.slice(i + 1), src, false); } });
-  const visibleControls = () => E.pluginList().flatMap((pl) => (pl.controls || [])
-    .filter((c) => !c.show || c.show(E.pluginData(state, pl.id))).map((c) => ({ pl, c })));
-  let plugCtlSig = '';
-  function renderPluginControls() {
-    const box = $('#pluginControls');
-    if (!box) return;
-    const list = visibleControls();
-    const sig = list.map(({ pl, c }) => pl.id + ':' + c.key).join('|');
-    box.classList.toggle('hidden', !list.length);
-    if (sig !== plugCtlSig) {
-      plugCtlSig = sig;
-      box.innerHTML = '';
-      let lastPl = null;
-      for (const { pl, c } of list) {
-        if (lastPl && lastPl !== pl.id) box.insertAdjacentHTML('beforeend', '<i class="sep"></i>');
-        // vor jedem neuen Knopf ein Trennstrich (Strobo-Gruppe | Nebel)
-        else if (c.type === 'hold' && box.children.length) box.insertAdjacentHTML('beforeend', '<i class="sep"></i>');
-        lastPl = pl.id;
-        const t = `plug:${pl.id}:${c.key}`, d = E.pluginData(state, pl.id);
-        if (c.type === 'hold') {
-          const b = document.createElement('button');
-          b.className = 'btn hold'; b.dataset.hold = pl.id + ':' + c.key; b.dataset.midi = t;
-          b.textContent = c.label.toUpperCase(); b.title = (c.title || '') + ' · per MIDI/Taste belegbar';
-          b.addEventListener('pointerdown', (e) => { if (midi.learn || e.button !== 0) return; e.preventDefault(); b.setPointerCapture(e.pointerId); setHold(pl.id, c.key, 'mouse', true); });
-          const up = () => setHold(pl.id, c.key, 'mouse', false);
-          b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
-          box.appendChild(b);
-        } else if (c.type === 'range') {
-          const w = document.createElement('div');
-          w.className = 'vbar'; w.dataset.midi = t; w.title = c.title || c.label;
-          w.innerHTML = `<input type="range" min="${c.min}" max="${c.max}" step="${c.step || 1}" data-pc="${c.key}"><output></output>`;
-          const input = w.querySelector('input');
-          input.value = d.settings[c.key];
-          input.addEventListener('input', () => { d.settings[c.key] = E.fieldValue(c, Number(input.value)); showControlValues(); sync(); });
-          input.addEventListener('dblclick', () => { d.settings[c.key] = c.default; showControlValues(); sync(); });
-          box.appendChild(w);
-        } else if (c.type === 'color') {
-          const input = document.createElement('input');
-          input.type = 'color'; input.title = c.title || c.label; input.dataset.pc = c.key;
-          input.addEventListener('input', () => { d.settings[c.key] = E.fieldValue(c, input.value); sync(); });
-          box.appendChild(input);
-        }
-        box.lastElementChild.dataset.pl = pl.id;
+  const pluginClip = (pid, cid) => { const d = state.plugins && state.plugins[pid]; return (d && Array.isArray(d.clips) && d.clips.find((c) => c.id === cid)) || null; };
+  // Drücken / Loslassen eines DMX-Clips (Maus, Taste oder MIDI)
+  function pressDmxClip(pid, clip, src, press) {
+    if (clip.mode === 'toggle') { if (press) { const on = holds.has(pid + ':' + clip.id); setHold(pid, clip.id, 'toggle', !on); } return; }
+    setHold(pid, clip.id, src, press);
+  }
+  function markDmxClips() {
+    for (const el of document.querySelectorAll('.dmx-clip')) el.classList.toggle('flashing', holds.has(el.dataset.hold));
+  }
+  window.addEventListener('pointerup', () => { for (const k of [...holds.keys()]) if (holds.get(k).has('mouse')) { const [id, clip] = splitRef(k); setHold(id, clip, 'mouse', false); } });
+  window.addEventListener('blur', () => { for (const k of [...holds.keys()]) if (holds.get(k).has('mouse')) { const [id, clip] = splitRef(k); setHold(id, clip, 'mouse', false); } });
+
+  const clipPlugins = () => E.pluginList().filter((pl) => pl.clips);
+  let dmxSel = null; // [pluginId, clipId] – Clip, dessen Einstellungen unten stehen
+  // kleine Vorschau auf der Kachel: Strobo blinkt in Farbe und Tempo, Nebel als Wolke
+  function dmxPreview(pl, clip) {
+    if (clip.kind === 'strobe') {
+      const hz = pl.clipHz ? pl.clipHz(clip, state.clock.bpm) : 10;
+      return `<div class="dmx-prev strobe" style="--c:${clip.color};--o:${Math.max(0.15, clip.level)};--t:${(1 / hz).toFixed(3)}s"></div>`;
+    }
+    return '<div class="dmx-prev fog"></div>';
+  }
+  function dmxSub(pl, clip) {
+    if (clip.kind !== 'strobe') return clip.mode === 'toggle' ? 'an / aus' : 'halten';
+    const t = clip.sync === 'free' ? `${String(clip.hz).replace('.', ',')} Hz` : ({ 1: '1/4', 2: '1/8', 4: '1/16', 8: '1/32' })[clip.sync];
+    return `${t} · ${Math.round(clip.level * 100)} %`;
+  }
+  function renderDmxDeck() {
+    const seg = $('[data-deck="dmx"]'), box = $('#deck-dmx');
+    if (!seg || !box) return;
+    const pls = clipPlugins();
+    seg.classList.toggle('hidden', !pls.length);
+    if (!pls.length) { if (seg.classList.contains('active')) $('[data-deck="effects"]').click(); return; }
+    box.innerHTML = '';
+    for (const pl of pls) {
+      const d = E.pluginData(state, pl.id);
+      d.clips = d.clips || [];
+      const shown = d.clips.filter((c) => matchesQuery(c.name, (pl.clips.kinds.find((k) => k.kind === c.kind) || {}).label || ''));
+      for (const clip of shown) {
+        const el = document.createElement('div');
+        const ref = pl.id + ':' + clip.id;
+        el.className = 'clip dmx-clip flash-clip';
+        el.dataset.hold = ref; el.dataset.midi = 'plug:' + ref;
+        el.innerHTML = `${dmxPreview(pl, clip)}<div class="name"></div><span class="flash-badge">${clip.mode === 'toggle' ? 'AN/AUS' : 'FLASH'}</span><span class="dmx-sub"></span>`;
+        el.querySelector('.name').textContent = clip.name;
+        el.querySelector('.dmx-sub').textContent = dmxSub(pl, clip);
+        el.title = `${clip.name} – ${clip.mode === 'toggle' ? 'Klick: an / aus' : 'gedrückt halten'} · Zahnrad: Einstellungen`;
+        el.classList.toggle('editing', !!dmxSel && dmxSel[1] === clip.id);
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 || midi.learn || e.target.closest('.gear, .del')) return;
+          e.preventDefault();
+          if (!dmxSel || dmxSel[1] !== clip.id) { dmxSel = [pl.id, clip.id]; renderDmxEdit(); for (const x of box.querySelectorAll('.dmx-clip')) x.classList.toggle('editing', x === el); }
+          pressDmxClip(pl.id, clip, 'mouse', true);
+        });
+        addGear({ el }, 'Einstellungen dieses Clips', () => { dmxSel = [pl.id, clip.id]; renderDmxDeck(); });
+        const del = document.createElement('button');
+        del.className = 'del'; del.textContent = '×'; del.title = 'Clip löschen';
+        del.onclick = (e) => {
+          e.stopPropagation();
+          askDanger(`Clip „${clip.name}“ löschen?`, 'Mit ⌘Z lässt er sich zurückholen.', 'Löschen', () => {
+            setHold(pl.id, clip.id, 'toggle', false);
+            d.clips = d.clips.filter((c) => c !== clip);
+            if (dmxSel && dmxSel[1] === clip.id) dmxSel = null;
+            renderDmxDeck(); sync();
+          });
+        };
+        el.appendChild(del);
+        box.appendChild(el);
       }
-      if (midi.learn) markMidiTargets();
+      // ＋ Strobo / ＋ Nebel – nur, wenn es so ein Gerät gibt
+      for (const k of pl.clips.kinds) {
+        const ok = !pl.clips.available || pl.clips.available(d, k.kind);
+        const add = document.createElement('div');
+        add.className = 'clip add' + (ok ? '' : ' off');
+        add.innerHTML = `<b>＋</b><span>${esc(k.label)}</span>`;
+        add.title = ok ? `Neuen ${k.label}-Clip anlegen` : `Lege zuerst unter Einstellungen → Streifen ein DMX-Gerät „${k.label}“ an`;
+        add.onclick = () => {
+          if (!ok) { toast(add.title); return; }
+          const n = d.clips.filter((c) => c.kind === k.kind).length + 1;
+          const clip = E.normalizePlugins({ [pl.id]: { items: [], clips: [{ kind: k.kind, name: `${k.label} ${n}` }] } })[pl.id].clips[0];
+          d.clips.push(clip);
+          dmxSel = [pl.id, clip.id];
+          renderDmxDeck(); sync();
+        };
+        box.appendChild(add);
+      }
     }
-    showControlValues();
+    markDmxClips();
+    renderDmxEdit();
   }
-  function showControlValues() {
-    for (const el of document.querySelectorAll('#pluginControls [data-pc]')) {
-      const pl = E.pluginList().find((x) => x.id === el.closest('[data-pl]').dataset.pl);
-      const c = pl && (pl.controls || []).find((x) => x.key === el.dataset.pc);
-      if (!c) continue;
-      const v = E.pluginData(state, pl.id).settings[c.key];
-      if (c.type === 'range') {
-        const bar = el.closest('.vbar');
-        if (!bar.classList.contains('dragging') && document.activeElement !== el) el.value = v;
-        fillBar(el);
-        bar.querySelector('output').textContent = `${String(v).replace('.', ',')} ${c.unit || ''}`.trim();
-      } else if (c.type === 'color' && document.activeElement !== el) el.value = v;
+  // Einstellungen des gewählten DMX-Clips (unter den Kacheln)
+  function renderDmxEdit() {
+    const box = $('#dmxEdit');
+    if (!box) return;
+    const pl = dmxSel && E.pluginList().find((x) => x.id === dmxSel[0]);
+    const clip = pl && pluginClip(pl.id, dmxSel[1]);
+    const onDeck = $('[data-deck="dmx"]') && $('[data-deck="dmx"]').classList.contains('active');
+    if (!clip) { dmxSel = null; box.classList.add('hidden'); box.innerHTML = ''; return; }
+    box.classList.toggle('hidden', !onDeck);
+    if (editingIn('#dmxEdit') || (box.querySelector('.vbar.dragging'))) return;
+    const k = pl.clips.kinds.find((x) => x.kind === clip.kind);
+    const fields = (k.fields || []).filter((fd) => !fd.show || fd.show(clip));
+    box.innerHTML = `<div class="group" data-collapse="dmx-clip">
+        <div class="group-head"><span>${esc(k.label)}-Clip</span><span class="sub">${esc(clip.name)}</span></div>
+        <div class="group-body">
+          <label class="row"><span>Name</span><input type="text" data-dk="name" value="${esc(clip.name)}"></label>
+          ${fields.map((fd) => fieldHtml(fd, clip[fd.key], `data-df="${fd.key}"`)).join('')}
+          <p class="note">${clip.kind === 'strobe' ? 'Gilt für alle Strobos. Laufen mehrere Strobo-Clips, gilt der zuletzt gedrückte.' : 'Gilt für alle Nebelmaschinen. Die Sicherheitsgrenze (Max. Sekunden) stellst du am Gerät unter Streifen ein.'} Per MIDI/Taste belegbar: Steuerung → MIDI lernen.</p>
+        </div></div>`;
+    box.querySelector('[data-dk="name"]').addEventListener('input', (e) => {
+      clip.name = e.target.value.slice(0, 60) || clip.name; sync();
+      const t = document.querySelector(`.dmx-clip[data-hold="${CSS.escape(pl.id + ':' + clip.id)}"] .name`); if (t) t.textContent = clip.name;
+      box.querySelector('.group-head .sub').textContent = clip.name;
+    });
+    for (const el of box.querySelectorAll('[data-df]')) {
+      const fd = k.fields.find((x) => x.key === el.dataset.df);
+      const apply = (rerender) => {
+        clip[fd.key] = E.fieldValue(fd, fieldRead(el));
+        if (fd.type === 'range') fieldBarShow(el, fd);
+        sync();
+        const tile = document.querySelector(`.dmx-clip[data-hold="${CSS.escape(pl.id + ':' + clip.id)}"]`);
+        if (tile) {
+          tile.querySelector('.dmx-prev').outerHTML = dmxPreview(pl, clip);
+          tile.querySelector('.dmx-sub').textContent = dmxSub(pl, clip);
+          tile.querySelector('.flash-badge').textContent = clip.mode === 'toggle' ? 'AN/AUS' : 'FLASH';
+        }
+        if (rerender) { if (fd.key === 'mode') setHold(pl.id, clip.id, 'toggle', false); renderDmxEdit(); }
+      };
+      el.addEventListener(fd.type === 'range' || fd.type === 'color' ? 'input' : 'change', () => apply(fd.type === 'select' || fd.type === 'check'));
+      if (fd.type === 'range') { fieldBarShow(el, fd); el.addEventListener('dblclick', () => { el.value = fd.default; apply(false); }); }
     }
-    for (const b of document.querySelectorAll('#pluginControls .hold')) b.classList.toggle('active', holds.has(b.dataset.hold));
+    applyCollapse(box);
+  }
+  // Wertanzeige eines Plug-in-Reglers (z. B. „10 Hz“, „80 %“)
+  function fieldBarShow(el, fd) {
+    fillBar(el);
+    const v = Number(el.value), out = el.closest('.vbar').querySelector('output');
+    out.textContent = fd.unit === '%' ? `${Math.round(v * 100)} %` : `${String(v).replace('.', ',')} ${fd.unit || ''}`.trim();
   }
 
   function universeLinesHtml(f) {
@@ -4054,11 +4132,7 @@
     if (type === 'preset') { const p = state.presets.find((x) => x.id === ref); return `Preset: ${p ? p.name : '(gelöscht)'}`; }
     if (type === 'pool') { const p = poolById(ref); return `Effekt-Pool: ${p ? p.name : '(gelöscht)'}`; }
     if (type === 'param') return `Regler: ${(E.PARAMS[ref] || {}).label || ref}`;
-    if (type === 'plug') {
-      const i = ref.indexOf(':'), pl = E.pluginList().find((x) => x.id === ref.slice(0, i));
-      const c = pl && (pl.controls || []).find((x) => x.key === ref.slice(i + 1));
-      return c ? (c.type === 'hold' ? c.label : `${(pl.controls.find((x) => x.type === 'hold') || {}).label || pl.name}: ${c.label}`) : ref;
-    }
+    if (type === 'plug') { const [pid, cid] = splitRef(ref), c = pluginClip(pid, cid); return `DMX-Clip: ${c ? c.name : '(gelöscht)'}`; }
     return ({ 'cue:next': 'Effekt-Pool: Weiter', 'cue:prev': 'Effekt-Pool: Zurück', 'cue:stop': 'Effekt-Pool: Stopp', 'clock:start': 'START', 'clock:tap': 'TAP',
       'clock:half': 'BPM ÷2', 'clock:double': 'BPM ×2', blackout: 'Blackout', master: 'Master', xfade: 'Überblenden',
     })[t] || t;
@@ -4160,12 +4234,9 @@
       if (p && p.flash) { if (press) startFlash(p); else endFlash(p); return; }
     }
     if (type === 'plug') {
-      // Plug-in-Knopf: gedrückt halten (Pad/Taste) bzw. Regler per Drehregler
-      const i = ref.indexOf(':'), pid = ref.slice(0, i), key = ref.slice(i + 1);
-      const pl = E.pluginList().find((x) => x.id === pid), c = pl && (pl.controls || []).find((x) => x.key === key);
-      if (!c) return;
-      if (c.type === 'hold') setHold(pid, key, 'midi:' + t, isCC ? value > 0 : press);
-      else if (c.type === 'range' && isCC) { E.pluginData(state, pid).settings[key] = E.fieldValue(c, c.min + value * (c.max - c.min)); showControlValues(); sync(); }
+      // DMX-Clip: Pad/Taste gedrückt halten (oder an/aus)
+      const [pid, cid] = splitRef(ref), clip = pluginClip(pid, cid);
+      if (clip) pressDmxClip(pid, clip, 'midi:' + t, isCC ? value > 0 : press);
       return;
     }
     if (!press) return; // alle anderen Ziele reagieren auf Drücken

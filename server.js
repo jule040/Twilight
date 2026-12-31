@@ -77,32 +77,25 @@ function loadPlugins() {
   }
 }
 // Geräte eines Plug-ins mit ihren Ausgabefarben (0–255)
-// Gedrückt gehaltene Knöpfe der Plug-ins (z. B. Strobo, Nebel). Nur im Speicher, nie im Projekt.
-// Solange ein Knopf gedrückt ist, meldet ihn die Seite alle 0,3 s erneut. Bleibt die Meldung aus
-// (Knopf losgelassen, Handy weg, Verbindung tot), ist er nach spätestens 0,8 s von selbst aus.
+// Laufende Plug-in-Clips (z. B. DMX-Clips: Strobo, Nebel). Nur im Speicher, nie im Projekt.
+// Solange ein Clip läuft, meldet ihn die Seite alle 0,3 s erneut. Bleibt die Meldung aus
+// (losgelassen, Handy weg, Verbindung tot), ist er nach spätestens 0,8 s von selbst aus.
 const HOLD_TIMEOUT = 800;
-const pluginHolds = new Map(); // "id:key" -> Ablaufzeit
-function setPluginHold(id, key, on) {
-  const def = Engine.pluginList().find((d) => d.id === id);
-  if (!def || !(def.controls || []).some((c) => c.key === key && c.type === 'hold')) return;
-  const k = id + ':' + key;
-  if (on) pluginHolds.set(k, Date.now() + HOLD_TIMEOUT); else pluginHolds.delete(k);
+const pluginHolds = new Map(); // "pluginId:clipId" -> { until, since }
+function setPluginHold(id, clipId, on) {
+  const d = state.plugins && state.plugins[id];
+  if (!d || !Array.isArray(d.clips) || !d.clips.some((c) => c.id === clipId)) return;
+  const k = id + ':' + clipId, now = Date.now(), cur = pluginHolds.get(k);
+  if (on) pluginHolds.set(k, { until: now + HOLD_TIMEOUT, since: cur ? cur.since : now }); else pluginHolds.delete(k);
 }
+// laufende Clips eines Plug-ins: { clipId: seit (ms) }
 function activeHolds(id) {
   const out = {}, now = Date.now();
-  for (const [k, until] of pluginHolds) {
-    if (until < now) { pluginHolds.delete(k); continue; }
-    if (k.startsWith(id + ':')) out[k.slice(id.length + 1)] = true;
+  for (const [k, h] of pluginHolds) {
+    if (h.until < now) { pluginHolds.delete(k); continue; }
+    if (k.startsWith(id + ':')) out[k.slice(id.length + 1)] = h.since;
   }
   return out;
-}
-// Wert eines Plug-in-Reglers (z. B. Strobo-Tempo, Farbe) setzen – vom Handy
-function setPluginControl(id, key, value) {
-  const def = Engine.pluginList().find((d) => d.id === id);
-  const fd = def && (def.controls || []).find((c) => c.key === key && c.type !== 'hold');
-  if (!fd) return false;
-  Engine.pluginData(state, id).settings[key] = Engine.fieldValue(fd, value);
-  return true;
 }
 function pluginFrameData(p, cols) {
   const data = state.plugins && state.plugins[p.id];
@@ -112,7 +105,9 @@ function pluginFrameData(p, cols) {
   return {
     items: ((data && data.items) || []).map((it) => ({ ...it, rgb: rgb.get(it.id) || [0, 0, 0], identify: identifyId === Engine.itemKey(p.id, it.id) })),
     settings: (data && data.settings) || {},
-    holds: on ? activeHolds(p.id) : {},
+    clips: (data && data.clips) || [],
+    holds: on ? activeHolds(p.id) : {}, // laufende Clips { clipId: seit }
+    bpm: state.clock.bpm,
     level: on ? Engine.outLevel(state) : 0, // Master × Limiter, 0 bei Blackout
     identifying: !!identifyId,
   };
@@ -174,8 +169,7 @@ function handleRemote(client, msg) {
     }
     case 'bpm': { const v = Number(msg.value); if (!Number.isFinite(v) || v <= 0) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, v))), now); break; }
     case 'bpmScale': { const f = msg.factor === 2 ? 2 : msg.factor === 0.5 ? 0.5 : 0; if (!f) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, state.clock.bpm * f))), now); break; }
-    case 'pluginHold': setPluginHold(String(msg.id), String(msg.key), !!msg.on); return; // Strobo/Nebel: kein neuer Zustand nötig
-    case 'pluginSet': if (!setPluginControl(String(msg.id), String(msg.key), msg.value)) return; break;
+    case 'pluginHold': setPluginHold(String(msg.id), String(msg.clip), !!msg.on); return; // DMX-Clip: kein neuer Zustand nötig
     case 'start': state.clock.anchor = now; state.clock.downbeat = (state.clock.downbeat || 0) + 1; break;
     // ab hier: Effekt anpassen (nur wenn am Computer erlaubt)
     case 'xfade': if (!config.remote.edit) return; state.xfade = Math.max(0, Math.min(Engine.XFADE_MAX, Math.round((Number(msg.value) || 0) * 10) / 10)); break;
@@ -499,7 +493,7 @@ function handleMessage(client, text) {
     broadcast({ type: 'state', state }, client);
     scheduleSave();
   } else if (msg.type === 'pluginHold') {
-    setPluginHold(String(msg.id), String(msg.key), !!msg.on);
+    setPluginHold(String(msg.id), String(msg.clip), !!msg.on);
   } else if (msg.type === 'plugin') {
     const p = plugins.find((x) => x.id === msg.id);
     if (!p) return;

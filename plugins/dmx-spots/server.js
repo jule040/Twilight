@@ -89,12 +89,17 @@ module.exports = function (api) {
   }
 
   let lastPort = null;
-  api.onFrame(({ items, settings: s, holds = {}, level = 1 }) => {
+  api.onFrame(({ items, settings: s, clips = [], holds = {}, level = 1, bpm = 120 }) => {
     settings = s; itemCount = items.length;
     buf.fill(0); used.fill(0);
     const now = Date.now();
+    // laufende Clips: beim Strobo gilt der zuletzt gedrückte, Nebel läuft, sobald irgendein Nebel-Clip läuft
+    const running = clips.filter((c) => holds[c.id] !== undefined).sort((a, b) => holds[a.id] - holds[b.id]);
+    const sc = running.filter((c) => c.kind === 'strobe').pop();
+    const strobe = sc ? { hz: def.clipHz(sc, bpm), color: sc.color, level: sc.level, whiteBar: sc.whiteBar, pulse: sc.pulse } : null;
+    const fogHeld = running.some((c) => c.kind === 'fog');
     for (const it of items) {
-      const vals = def.deviceValues(it, it.rgb, { strobe: !!holds.strobe, hz: s.strobeHz, color: s.strobeColor, fog: def.kindOf(it) === 'fog' && fogAllowed(it, !!holds.fog, now), level });
+      const vals = def.deviceValues(it, it.rgb, { strobe, fog: def.kindOf(it) === 'fog' && fogAllowed(it, fogHeld, now), level });
       if (vals) vals.forEach((v, k) => { const i = it.address - 1 + k; if (i >= 0 && i < 512) buf[i] = v; });
       else def.writeChannels(buf, it, it.rgb);
       const n = def.channels(it).length;

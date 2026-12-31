@@ -718,14 +718,27 @@ input.switch.partial:checked { background: linear-gradient(90deg, var(--accent) 
 .midi-btn.active .led { background: #1a1000; }
 .blackout.active { background: var(--red); color: #fff; }
 
-/* ---------- Live-Knöpfe der Plug-ins (Strobo, Nebel) ---------- */
-.plug-ctl .hold { height: 22px; padding: 0 9px; font-size: 10.5px; font-weight: 700; letter-spacing: .07em; touch-action: none; user-select: none; -webkit-user-select: none; }
-.plug-ctl .hold.active { background: var(--accent); color: var(--on-accent, #1a140f); box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent); }
-.plug-ctl .vbar { width: 110px; height: 20px; }
-.plug-ctl input[type=color] { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: none; cursor: pointer; }
-.plug-ctl input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
-.plug-ctl input[type=color]::-webkit-color-swatch { border: 0; border-radius: 2px; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25); }
-.plug-ctl .sep { width: 0.5px; align-self: stretch; margin: 6px 2px; background: rgba(255, 255, 255, 0.1); }
+/* ---------- DMX-Clips (Strobo, Nebel) ---------- */
+.dmx-prev { position: absolute; inset: 0; background: #000; }
+.dmx-prev.strobe::before { content: ''; position: absolute; inset: 0; background: var(--c); opacity: 0; }
+.dmx-clip.flashing .dmx-prev.strobe::before, .dmx-clip:hover .dmx-prev.strobe::before { animation: dmxStrobe var(--t) steps(1) infinite; }
+.dmx-clip:not(:hover):not(.flashing) .dmx-prev.strobe::before { opacity: calc(var(--o) * 0.35); }
+@keyframes dmxStrobe { 0% { opacity: var(--o); } 25% { opacity: 0; } }
+.dmx-prev.fog { background: radial-gradient(ellipse at 30% 75%, rgba(220, 225, 235, 0.55), transparent 55%), radial-gradient(ellipse at 70% 65%, rgba(200, 205, 220, 0.4), transparent 60%), #0c0c10; }
+.dmx-clip.flashing .dmx-prev.fog { animation: dmxFog 1.6s ease-in-out infinite; }
+@keyframes dmxFog { 50% { filter: brightness(1.7); } }
+.dmx-clip .dmx-sub { position: absolute; bottom: 21px; left: 7px; font-size: 9.5px; color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 2px #000; }
+.clip.add.off { opacity: 0.4; }
+.dmx-wrap { flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.dmx-wrap.hidden { display: none; }
+.dmx-wrap #deck-dmx { flex: 1; min-width: 0; }
+.dmx-edit { flex: 0 0 320px; overflow-y: auto; padding: 8px 8px 8px 0; }
+.dock-side .dmx-wrap { flex-direction: column; overflow-y: auto; }
+.dock-side .dmx-wrap #deck-dmx { flex: 0 0 auto; overflow: visible; }
+.dock-side .dmx-edit { flex: 0 0 auto; overflow: visible; padding: 0 8px 8px; }
+.color-in { width: 44px; height: 22px; padding: 0; border: 0; border-radius: 2px; background: none; cursor: pointer; }
+.color-in::-webkit-color-swatch-wrapper { padding: 0; }
+.color-in::-webkit-color-swatch { border: 0; border-radius: 2px; box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.25); }
 
 /* ---------- MIDI-Map-Modus (wie in Ableton): belegbare Elemente violett überlagert ---------- */
 body.midi-learn [data-midi] { position: relative; cursor: pointer !important; }

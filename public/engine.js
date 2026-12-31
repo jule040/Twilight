@@ -804,8 +804,7 @@
   function normalizePluginData(plugin, d) {
     d = d && typeof d === 'object' ? d : {};
     const settings = {};
-    // Einstellungen und die Werte der Live-Regler (z. B. Strobo-Tempo) – gedrückte Knöpfe werden nie gespeichert
-    for (const fd of [...(plugin.settings || []), ...(plugin.controls || []).filter((c) => c.type !== 'hold')]) settings[fd.key] = fieldValue(fd, d.settings ? d.settings[fd.key] : undefined);
+    for (const fd of plugin.settings || []) settings[fd.key] = fieldValue(fd, d.settings ? d.settings[fd.key] : undefined);
     const seen = new Set();
     const items = (Array.isArray(d.items) ? d.items : []).filter((it) => it && typeof it === 'object').slice(0, 512).map((it, i) => {
       let id = typeof it.id === 'string' && it.id && !seen.has(it.id) ? it.id : newId();
@@ -815,6 +814,18 @@
       return out;
     });
     let res = { ...d, settings, items };
+    // Clips des Plug-ins (z. B. DMX-Clips: Strobo, Nebel)
+    if (plugin.clips) {
+      const kinds = plugin.clips.kinds || [], seenC = new Set();
+      res.clips = (Array.isArray(d.clips) ? d.clips : []).filter((c) => c && typeof c === 'object' && kinds.some((k) => k.kind === c.kind)).slice(0, 256).map((c, i) => {
+        const k = kinds.find((x) => x.kind === c.kind);
+        const id = typeof c.id === 'string' && c.id && !seenC.has(c.id) ? c.id : newId();
+        seenC.add(id);
+        const out = { id, kind: c.kind, name: String(c.name || `${k.label} ${i + 1}`).slice(0, 60) };
+        for (const fd of k.fields || []) out[fd.key] = fieldValue(fd, c[fd.key]);
+        return out;
+      });
+    }
     if (typeof plugin.normalize === 'function') { try { res = plugin.normalize(res) || res; } catch {} }
     return res;
   }
