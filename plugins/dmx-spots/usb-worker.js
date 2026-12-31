@@ -64,6 +64,10 @@ async function loop(p) {
         await call((cb) => p.set({ brk: true, rts: false }, cb));  // Break: Leitung auf "0" (mind. 88 µs – hier ca. 1 ms)
         await sleep(1);
         await call((cb) => p.set({ brk: false, rts: false }, cb)); // Mark after Break
+        // Mark after Break (Pause nach dem Break) bewusst lang halten (ca. 1 ms, erlaubt sind bis 1 s).
+        // Ist sie zu kurz, lesen manche Geräte das erste Byte falsch – dann verrutschen gerade die ersten
+        // Kanäle (Adresse 1, z. B. Dimmer und Strobe-Tempo) und das Gerät macht scheinbar Zufälliges.
+        await sleep(1);
       }
       const t0 = Date.now();
       await call((cb) => p.write(Buffer.from(data), cb)); // Kopie: neue Werte während des Sendens zerreißen kein Bild
