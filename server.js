@@ -78,16 +78,20 @@ function loadPlugins() {
 }
 // Geräte eines Plug-ins mit ihren Ausgabefarben (0–255)
 // Laufende Plug-in-Clips (z. B. DMX-Clips: Strobo, Nebel). Nur im Speicher, nie im Projekt.
-// Solange ein Clip läuft, meldet ihn die Seite alle 0,3 s erneut. Bleibt die Meldung aus
-// (losgelassen, Handy weg, Verbindung tot), ist er nach spätestens 0,8 s von selbst aus.
-const HOLD_TIMEOUT = 800;
-const pluginHolds = new Map(); // "pluginId:clipId" -> { until, since }
-function setPluginHold(id, clipId, on) {
+// Solange ein Clip läuft, meldet ihn die Seite alle 0,3 s erneut. Geht die Verbindung zu (Fenster zu),
+// ist er sofort aus. Bleibt beim Handy die Meldung aus (WLAN weg), ist er nach 2 s aus.
+// Am Computer großzügiger (20 s): Ein Browserfenster im Hintergrund meldet sich oft nur noch einmal pro Sekunde –
+// das darf ein gedrücktes MIDI-Pad nicht unterbrechen.
+const HOLD_TIMEOUT = { remote: 2000, full: 20000 };
+const pluginHolds = new Map(); // "pluginId:clipId" -> { until, since, client }
+function setPluginHold(id, clipId, on, client) {
   const d = state.plugins && state.plugins[id];
   if (!d || !Array.isArray(d.clips) || !d.clips.some((c) => c.id === clipId)) return;
   const k = id + ':' + clipId, now = Date.now(), cur = pluginHolds.get(k);
-  if (on) pluginHolds.set(k, { until: now + HOLD_TIMEOUT, since: cur ? cur.since : now }); else pluginHolds.delete(k);
+  if (on) pluginHolds.set(k, { until: now + (HOLD_TIMEOUT[client && client.role] || 2000), since: cur ? cur.since : now, client });
+  else pluginHolds.delete(k);
 }
+function dropClientHolds(client) { for (const [k, h] of pluginHolds) if (h.client === client) pluginHolds.delete(k); }
 // laufende Clips eines Plug-ins: { clipId: seit (ms) }
 function activeHolds(id) {
   const out = {}, now = Date.now();
@@ -169,7 +173,7 @@ function handleRemote(client, msg) {
     }
     case 'bpm': { const v = Number(msg.value); if (!Number.isFinite(v) || v <= 0) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, v))), now); break; }
     case 'bpmScale': { const f = msg.factor === 2 ? 2 : msg.factor === 0.5 ? 0.5 : 0; if (!f) return; Engine.setBpm(state.clock, Math.round(Math.max(20, Math.min(300, state.clock.bpm * f))), now); break; }
-    case 'pluginHold': setPluginHold(String(msg.id), String(msg.clip), !!msg.on); return; // DMX-Clip: kein neuer Zustand nötig
+    case 'pluginHold': setPluginHold(String(msg.id), String(msg.clip), !!msg.on, client); return; // DMX-Clip: kein neuer Zustand nötig
     case 'start': state.clock.anchor = now; state.clock.downbeat = (state.clock.downbeat || 0) + 1; break;
     // ab hier: Effekt anpassen (nur wenn am Computer erlaubt)
     case 'xfade': if (!config.remote.edit) return; state.xfade = Math.max(0, Math.min(Engine.XFADE_MAX, Math.round((Number(msg.value) || 0) * 10) / 10)); break;
@@ -493,7 +497,7 @@ function handleMessage(client, text) {
     broadcast({ type: 'state', state }, client);
     scheduleSave();
   } else if (msg.type === 'pluginHold') {
-    setPluginHold(String(msg.id), String(msg.clip), !!msg.on);
+    setPluginHold(String(msg.id), String(msg.clip), !!msg.on, client);
   } else if (msg.type === 'plugin') {
     const p = plugins.find((x) => x.id === msg.id);
     if (!p) return;
@@ -625,6 +629,7 @@ function acceptWebSocket(req, socket) {
     clients.delete(socket);
     // Browser weg, während ein Flash gedrückt war: Flash beenden, damit nichts hängen bleibt
     if (flashOwner === socket) { flash = null; flashOwner = null; broadcast({ type: 'flash', flash: null }); }
+    dropClientHolds(socket); // Fenster/Handy weg: seine DMX-Clips sofort aus
   };
   socket.on('close', drop);
   socket.on('error', drop);

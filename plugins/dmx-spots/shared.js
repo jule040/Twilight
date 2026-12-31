@@ -39,7 +39,15 @@
   //   6–9 Wash R G B W · 10 Farbmakro (0 = aus) · 11 Pattern (0 = aus) · 12 Pattern-Tempo
   // Strobe-Kanal: 128…250 = 1…20 Hz, 0…5 = dauerhaft an
   const hzValue = (hz) => Math.round(128 + (Math.min(20, Math.max(1, hz)) - 1) / 19 * 122);
-  const PULSE = { short: 12, mid: 45, long: 110 }; // Blitzdauer (Kanal 3: 7 ms … 650 ms)
+  // Blitzdauer (Kanal 3: 7 ms … 650 ms). Sie richtet sich nach dem Tempo: Ein Blitz ist immer deutlich kürzer
+  // als der Abstand bis zum nächsten – sonst laufen die Blitze ineinander und das Strobo wirkt unregelmäßig.
+  //   Kurz = so kurz wie möglich · Mittel = 15 % des Abstands (höchstens 60 ms) · Lang = 30 % (höchstens 150 ms)
+  function pulseMs(pulse, hz) {
+    const period = 1000 / Math.min(20, Math.max(1, hz));
+    if (pulse === 'short') return 7;
+    return pulse === 'long' ? Math.min(150, period * 0.3) : Math.min(60, period * 0.15);
+  }
+  const pulseValue = (pulse, hz) => Math.max(0, Math.min(255, Math.round((pulseMs(pulse, hz) - 7) / 643 * 255)));
 
   // SonicStrobe im 13-Kanal-Modus:
   //   1 Strobe-LED (weiß) Intensität · 2 Strobe-LED Strobe · 3 Blitzdauer · 4 Effekt-LED Intensität · 5 Effekt-LED Strobe
@@ -47,12 +55,11 @@
   // Strobe-Kanal: 0…8 = kein Strobe (dauerhaft), 9…255 = langsam → schnell (bis 20 Hz). Das Handbuch nennt keine
   // Hz-Werte – die Umrechnung ist daher gleichmäßig verteilt angenommen.
   const sonicHz = (hz) => Math.round(9 + (Math.min(20, Math.max(1, hz)) - 1) / 19 * 246);
-  const SONIC_PULSE = { short: 20, mid: 80, long: 170 };
   function sonicValues(item, rgb, st, L) {
     const v = new Array(13).fill(0);
     if (st && L > 0) {
       const [r, g, b] = hexRgb(st.color), sv = sonicHz(st.hz);
-      v[0] = st.whiteBar ? Math.round(255 * L) : 0; v[1] = sv; v[2] = SONIC_PULSE[st.pulse] ?? SONIC_PULSE.mid;
+      v[0] = st.whiteBar ? Math.round(255 * L) : 0; v[1] = sv; v[2] = pulseValue(st.pulse, st.hz); // Skala laut Handbuch unbekannt – wie beim NerveStrobe angenommen
       v[3] = Math.round(255 * L); v[4] = sv; v[5] = r; v[6] = g; v[7] = b;
     } else if (item.identify || item.idle === 'effect') {
       v[3] = 255; v[5] = rgb[0]; v[6] = rgb[1]; v[7] = rgb[2]; // Effekt-LEDs leuchten dauerhaft
@@ -79,7 +86,7 @@
       if (st && L > 0) {
         const [r, g, b, w] = rgbw(hexRgb(st.color));
         const sv = hzValue(st.hz);
-        v[0] = st.whiteBar ? Math.round(255 * L) : 0; v[1] = sv; v[2] = PULSE[st.pulse] ?? PULSE.mid;
+        v[0] = st.whiteBar ? Math.round(255 * L) : 0; v[1] = sv; v[2] = pulseValue(st.pulse, st.hz);
         v[3] = Math.round(255 * L); v[4] = sv;
         v[5] = r; v[6] = g; v[7] = b; v[8] = w;
       } else if (item.identify || item.idle === 'effect') {
@@ -156,7 +163,8 @@
           { key: 'level', label: 'Helligkeit', type: 'range', min: 0, max: 1, step: 0.01, default: 1, unit: '%' },
           { key: 'color', label: 'Farbe', type: 'color', default: '#ffffff' },
           { key: 'whiteBar', label: 'Weiße LEDs', type: 'check', default: true, title: 'Die hellen weißen Strobe-LEDs blitzen mit (NerveStrobe: Mittelbalken)' },
-          { key: 'pulse', label: 'Blitzlänge', type: 'select', default: 'mid', options: [['short', 'Kurz'], ['mid', 'Mittel'], ['long', 'Lang']] },
+          { key: 'pulse', label: 'Blitzlänge', type: 'select', default: 'short', options: [['short', 'Kurz (knackig)'], ['mid', 'Mittel'], ['long', 'Lang']],
+            title: 'Passt sich dem Tempo an: Ein Blitz ist immer deutlich kürzer als die Pause bis zum nächsten' },
           { key: 'mode', label: 'Auslösen', type: 'select', default: 'hold', options: [['hold', 'Gedrückt halten (Flash)'], ['toggle', 'Klick: an / aus']] },
         ] },
         { kind: 'fog', label: 'Nebel', fields: [

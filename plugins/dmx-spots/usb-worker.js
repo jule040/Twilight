@@ -7,7 +7,8 @@
 const { SerialPort } = require('serialport');
 
 const NO_BREAK = process.env.TWILIGHT_DMX_TEST === '1'; // nur zum Testen ohne echtes Interface
-const FRAME_MS = 25;              // Ziel: 40 Bilder/s (wird es langsamer, ist das für DMX kein Problem)
+const FRAME_MS = 30;              // Ziel: ca. 33 Bilder/s – mit Luft zwischen den Bildern (ein Bild dauert ca. 23 ms)
+const WIRE_MS = 24;               // so lange ist ein volles Bild (513 Byte × 11 Bit bei 250 kBaud) auf der Leitung
 const data = Buffer.alloc(513);   // [0] = Startcode, [1..512] = Kanäle
 let port = null, wanted = '', opening = false, stopped = false, frames = 0, retryTimer = null;
 
@@ -64,8 +65,13 @@ async function loop(p) {
         await sleep(1);
         await call((cb) => p.set({ brk: false, rts: false }, cb)); // Mark after Break
       }
+      const t0 = Date.now();
       await call((cb) => p.write(Buffer.from(data), cb)); // Kopie: neue Werte während des Sendens zerreißen kein Bild
-      await call((cb) => p.drain(cb));                           // warten, bis alles raus ist
+      await call((cb) => p.drain(cb));                           // warten, bis alles beim Treiber raus ist
+      // Der Treiber meldet „fertig“ oft, bevor das letzte Byte wirklich gesendet ist (Mac/FTDI).
+      // Die nächste Pause (Break) darf erst danach kommen – sonst wird das Bild abgeschnitten und Geräte flackern.
+      const left = WIRE_MS + 2 - (Date.now() - t0);
+      if (left > 0) await sleep(left);
     } catch (err) {
       if (port === p) { port = null; try { p.close(() => {}); } catch {} status('error', `USB-Fehler: ${err.message} – neuer Versuch …`); retry(); }
       return;
